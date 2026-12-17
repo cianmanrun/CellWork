@@ -1,3 +1,4 @@
+import { elapsed } from "./clock.js";
 import {
   $,
   all,
@@ -80,7 +81,7 @@ export async function archive() {
         .filter((g) => !f || (g.stop === null ? 1 : 2) === f)
         .map(
           (g) =>
-            `<section class="split"><div><h3>${link("/generations/" + g.id, gen + " " + g.id)} · ${g.model.toUpperCase()}</h3><p>${g.network} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : dt(g.started + g.stop * g.config.tick)}</code></div><div><dl>${stat("Age", ((g.step * g.config.tick) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
+            `<section class="split"><div><h3>${link("/generations/" + g.id, gen + " " + g.id)} · ${g.model.toUpperCase()}</h3><p>${g.network} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : dt(g.started + elapsed(g.config, g.stop))}</code></div><div><dl>${stat("Age", (elapsed(g.config, g.step) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
         )
         .join("") ||
       "<p>" + (runs.length ? "No matching records." : empty) + "</p>";
@@ -308,7 +309,7 @@ export async function methods() {
       text(
         "replay",
         "How can everyone reproduce a run?",
-        "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. Local time is 65 ms per step. Playback slows for 12 steps after a local cut. A community run uses an off-chain server clock and an ordered database journal. The sandbox defaults to 250 ms. A Solana run uses finalized slot offsets from initialization plus one. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
+        "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. Local and current community runs use 65 ms per step. A switch from the earlier 500 ms clock preserves the elapsed time of each prior step. Playback slows for 12 steps after a local cut. A community run uses an off-chain server clock and an ordered database journal. The sandbox defaults to 250 ms. A Solana run uses finalized slot offsets from initialization plus one. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
         "<p>" +
           "The proposed Bitcoin inscription would preserve the network, its starting state and the code for updating cells. Solana would order the cuts. Your browser computes the colony. A local run never writes to either chain." +
           " " +

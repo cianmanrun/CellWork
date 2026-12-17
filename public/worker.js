@@ -46,10 +46,13 @@ onmessage = async ({ data: p }) => {
       p.fast &&
       model.rule === "excitable-v1" &&
       !p.snapshot &&
-      step - entry.run.c.step <= 7
+      step - entry.run.c.step <= 72
     ) {
       for (let i = entry.run.c.step + 1; i < step && entry.run.c.live; i++) {
-        frames.push(sample(entry.run.advance(events, i, skip)));
+        const frame = sample(entry.run.advance(events, i, skip));
+        // Only the verified head needs the full plot history.
+        delete frame.history;
+        frames.push(frame);
       }
     }
     const r = entry.run.advance(events, step, skip);

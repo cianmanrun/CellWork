@@ -1,3 +1,4 @@
+import { elapsed } from "./clock.js";
 import { scopeTools } from "./scope.js";
 import {
   $,
@@ -59,8 +60,8 @@ export async function experiment(shared, id) {
         "Shared experiment",
         offline
           ? "Cannot reach the shared service."
-          : "The first shared run hasn’t started. Try a local run while you wait.",
-      ) + link("/?local", "Local trial"),
+          : "No shared generation is available yet.",
+      ) + link("/", "Retry"),
     );
   let g = shared
     ? await get("/api/runs/" + (id || runs[0].id) + "?resume=1")
@@ -89,7 +90,6 @@ export async function experiment(shared, id) {
     sending = false,
     connected = !g || g.synced,
     last = Date.now();
-  const local = "/?local&model=" + model.version;
   const url = (e, pos = e?.step ?? view.step) =>
     shared
       ? "/generations/" +
@@ -179,7 +179,7 @@ export async function experiment(shared, id) {
         <div class="lenses">${["Before", "Erased", "Now"].map((label, i) => `<figure><canvas width="260" height="260" id="lens${i}" aria-label="${label}"></canvas><figcaption>${label}</figcaption></figure>`).join("")}</div>
         <div class="diagnosis"><output id="regrowth"></output><div id="condition"></div><small id="population"></small><a id="wound-replay">Replay this cut</a></div>
       </div>
-      <div class="context"><span id="sync"></span><span id="receipt"></span>${detail || shared ? link(local, "Run a local copy") : !isStatic && (runs.length || q.has("local")) ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
+      <div class="context"><span id="sync"></span><span id="receipt"></span>${!detail && !shared && !isStatic && (runs.length || q.has("local")) ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
    </div>`;
   main(`<article class="opening">
       <div class="intro">${stage}</div>
@@ -308,6 +308,14 @@ export async function experiment(shared, id) {
       set("feedback", s);
       if (s) feedback.timer = setTimeout(() => set("feedback", ""), 5000);
     };
+  let plotVisible = true;
+  new IntersectionObserver(
+    ([entry]) => {
+      plotVisible = entry.isIntersecting;
+      if (plotVisible) chart(r, events, view.step);
+    },
+    { rootMargin: "120px" },
+  ).observe($("#chart"));
   let planeVisible = true,
     lastState,
     lastLayer;
@@ -452,7 +460,7 @@ export async function experiment(shared, id) {
                 ? "Disconnected"
                 : badge,
     );
-    tools.update(at === null ? view : r, events);
+    tools.update(view.history && at === null ? view : r, events);
     $("#resume-run").hidden = at === null;
 
     if (!shared) {
@@ -466,7 +474,8 @@ export async function experiment(shared, id) {
       (community ? "Gen " + g.id + " · " : "") + stepText(view.step),
     );
     $("#restart").hidden = !!view.live || shared || at !== null;
-    const seconds = (view.step * tickMs) / 1000;
+    const seconds =
+      (g ? elapsed(g.config, view.step) : view.step * tickMs) / 1000;
     const duration =
       seconds < 1000
         ? seconds.toFixed(2) + " s"
@@ -553,7 +562,7 @@ export async function experiment(shared, id) {
         );
       }
     }
-    chart(r, events, view.step);
+    if (!community || plotVisible) chart(r, events, view.step);
     preview();
   }
   function list(pair) {
@@ -814,6 +823,71 @@ export async function experiment(shared, id) {
     on("copy", () => copy());
     on("start", () => (location.href = site(url(null, 0))));
   }
+  // Buffer only steps computed by the worker between verified checkpoints.
+  // No extrapolation during outages. Keep a small reserve for network jitter.
+  let queue = [],
+    frameRequest = 0,
+    due = 0;
+  function flushFrames() {
+    cancelAnimationFrame(frameRequest);
+    frameRequest = 0;
+    queue = [];
+    due = 0;
+  }
+  function playFrames(time) {
+    frameRequest = 0;
+    if (!connected || document.hidden || at !== null || !queue.length) {
+      flushFrames();
+      return;
+    }
+    if (time >= due) {
+      view = queue.shift();
+      const latest = events.at(-1);
+      const examining =
+        latest && view.step >= latest.step && view.step - latest.step < 9;
+      const delay = examining
+        ? 190
+        : tickMs *
+          Math.min(1.24, Math.max(0.66, 1 + (14 - queue.length) * 0.017));
+      due = Math.max(due || time, time - 24) + delay;
+      paint();
+    }
+    if (queue.length) frameRequest = requestAnimationFrame(playFrames);
+  }
+  function display(next, changed) {
+    const frames = next.frames ?? [];
+    delete next.frames;
+    if (
+      !community ||
+      !connected ||
+      !next.live ||
+      paused ||
+      g.stop !== null ||
+      document.hidden ||
+      (next.step - view.step > 1 && !frames.length && !queue.length) ||
+      next.step - view.step > 85
+    ) {
+      flushFrames();
+      view = next;
+      return;
+    }
+    if (changed) flushFrames();
+    const lower = Math.max(view.step + 1, events.at(-1)?.step ?? 0);
+    for (const frame of frames) {
+      if (frame.step >= lower) queue.push(frame);
+    }
+    if (next.step >= lower) queue.push(next);
+    else if (changed) view = next;
+    if (queue.length && !frameRequest) {
+      due = 0;
+      frameRequest = requestAnimationFrame(playFrames);
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!community) return;
+    if (document.hidden) flushFrames();
+    else if (at === null && !sending && !busy && g.stop === null) refresh();
+  });
   let revision = 0,
     poll = 0;
   async function refresh() {
@@ -830,36 +904,7 @@ export async function experiment(shared, id) {
       events = g.events;
       connected = g.synced;
       if (connected) last = Date.now();
-      if (at === null) {
-        view = r;
-        if (
-          community &&
-          connected &&
-          r.live &&
-          !paused &&
-          next.frames?.length
-        ) {
-          const frames = next.frames.filter(
-            (frame) => frame.step >= (events.at(-1)?.step || 0),
-          );
-          if (frames.length) {
-            view = frames.shift();
-            frames.push(r);
-            const interval = Math.min(tickMs, 1200 / frames.length);
-            frames.forEach((frame, i) =>
-              setTimeout(
-                () => {
-                  if (r === next && at === null && !sending && connected) {
-                    view = frame;
-                    paint();
-                  }
-                },
-                (i + 1) * interval,
-              ),
-            );
-          }
-        }
-      }
+      if (at === null) display(next, changed);
       if (changed) {
         list();
         if (rect) {
@@ -868,7 +913,10 @@ export async function experiment(shared, id) {
         }
       }
     } catch {
-      if (token === poll) connected = false;
+      if (token === poll) {
+        connected = false;
+        flushFrames();
+      }
     }
     paint();
   }
@@ -932,7 +980,7 @@ export async function experiment(shared, id) {
               if (
                 at === null &&
                 (g.reason === "closed" ||
-                  Date.now() - g.started - g.stop * tickMs > 60000)
+                  Date.now() - g.started - elapsed(g.config, g.stop) > 60000)
               ) {
                 const [latest] = await get("/api/runs");
                 if (latest.id !== g.id) location.reload();
@@ -949,6 +997,7 @@ export async function experiment(shared, id) {
       community ? 1400 : 1100,
     );
   $("#timeline").oninput = async (e) => {
+    flushFrames();
     at = Number(e.target.value);
     const rev = ++revision;
     clear();
@@ -961,6 +1010,7 @@ export async function experiment(shared, id) {
   on("resume-run", () => $("#back").click());
   on("back", () => {
     revision++;
+    flushFrames();
     at = null;
     view = r;
     paint();

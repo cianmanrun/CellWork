@@ -68,7 +68,8 @@ export const main = (html) => {
   $("main").innerHTML = html;
 };
 export const set = (id, value) => {
-  $("#" + id).textContent = value;
+  const node = $("#" + id);
+  if (node.textContent !== String(value)) node.textContent = value;
 };
 export const on = (id, fn) => {
   $("#" + id).onclick = fn;

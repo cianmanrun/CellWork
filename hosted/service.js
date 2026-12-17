@@ -10,6 +10,12 @@ import current from "./runtime/cw3.json" with { type: "json" };
 import archived from "./runtime/cw4.json" with { type: "json" };
 import { init } from "./schema.js";
 import postgres from "postgres";
+import {
+  COMMUNITY_TICK,
+  LEGACY_TICK,
+  elapsed,
+  stepAt,
+} from "./runtime/clock.js";
 const currentSha = await hash(JSON.stringify(current));
 const registry = new Map([
   [currentSha, current],
@@ -22,7 +28,7 @@ const db = postgres(process.env.POSTGRES_URL, {
   connect_timeout: 6,
   onnotice: () => {},
 });
-const tick = 500,
+const tick = COMMUNITY_TICK,
   open = 48;
 let ready;
 const issue = (status, error) => ({ status, data: { error } });
@@ -79,11 +85,20 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       const snap = JSON.parse(row.checkpoint);
       a.restore(snap, Buffer.from(snap.bytes, "base64"));
     }
-    const t0 = a.c.step,
-      target =
-        row.stop === null
-          ? Math.max(t0, Math.floor((now - started) / tick))
-          : Number(row.stop);
+    const t0 = a.c.step;
+    // Freeze the former clock up to the last old-rate step. Store the
+    // boundary atomically alongside the checkpoint, including on a cold start.
+    const upgrading =
+      row.stop === null && row.summary?.config.tick === LEGACY_TICK;
+    const legacySteps = upgrading
+      ? Math.max(t0, Math.floor((now - started) / LEGACY_TICK))
+      : (row.summary?.config.legacySteps ?? 0);
+    const config =
+      row.stop !== null ? row.summary.config : { tick, open, legacySteps };
+    const target =
+      row.stop === null
+        ? Math.max(t0, stepAt(config, now - started))
+        : Number(row.stop);
     validate(events, target);
     if (a.cursor !== events.length) throw Error("Sequence gap");
     let r = a.advance(events, Math.min(t0 + 2800, target));
@@ -103,7 +118,7 @@ export async function processRun({ route, id, resume, from, cut, client }) {
         !r.live ||
         r.step < open ||
         cut.step > r.step ||
-        r.step - cut.step > 40 ||
+        elapsed(config, r.step) - elapsed(config, cut.step) > 20000 ||
         cut.seq !== events.length + 1
       )
         return issue(409, "Refresh the generation");
@@ -134,7 +149,7 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       model: model.version,
       sha,
       network: "community",
-      config: { tick, open },
+      config,
       started,
       step: r.step,
       live: r.live,
@@ -148,6 +163,7 @@ export async function processRun({ route, id, resume, from, cut, client }) {
     };
     if (
       cut ||
+      upgrading ||
       r.step - t0 >= 60 ||
       (stop !== null && row.stop === null) ||
       !row.checkpoint
@@ -163,13 +179,14 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       const list = [meta, ...old.map((r) => r.summary)];
       if (
         replacing ||
-        (stop !== null && now >= started + stop * tick + 60000)
+        (stop !== null && now >= started + elapsed(config, stop) + 60000)
       ) {
         const next = row.id + 1;
         await tx`insert into cellwork.runs(id,sha,started) values (${next},${currentSha},${now}) on conflict do nothing`;
         list.unshift({
           ...meta,
           id: next,
+          config: { tick, open, legacySteps: 0 },
           model: current.version,
           sha: currentSha,
           stop: null,

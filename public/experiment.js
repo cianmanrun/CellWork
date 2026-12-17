@@ -160,8 +160,8 @@ export async function experiment(shared, id) {
     ${
       detail
         ? intro
-        : `<h1>${t("One pixel <br>against the <br>entire internet", "一个像素<br>对抗整个互联网")}<span>.</span></h1>
-    <p>${t("A single cell grows into a colony. Erase part of it and watch what grows back.", "单个细胞长成一群。擦掉一部分，观察它如何再生。")}</p>`
+        : `<h1>${t("One pixel <br>against the <br>entire internet", "一个像素，<br>对抗整个互联网")}<span>.</span></h1>
+    <p>${t("A single cell grows into a colony. Erase part of it and watch what grows back.", "从一个细胞开始。擦掉一部分，看看哪里会重新长出来。")}</p>`
     }
     <div class="instruments">
       ${!detail ? `<div class="toolrack"><label>${t("Eraser", "橡皮擦")}</label><div class="segments">${options}</div><small>px</small></div>` : ""}

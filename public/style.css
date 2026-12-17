@@ -855,6 +855,12 @@ span.social {
   .statement h1 br:last-of-type {
     display: none;
   }
+  html:lang(zh-CN) .statement h1 br {
+    display: inline;
+  }
+  html:lang(zh-CN) .statement h1 {
+    max-width: 100%;
+  }
   .statement h1 {
     max-width: 13ch;
   }

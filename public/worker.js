@@ -1,0 +1,40 @@
+import { Run, validate, digest, hash } from "./engine.js";
+const cache = new Map();
+onmessage = async ({ data: p }) => {
+  try {
+    const { model, events, step, skip = 0 } = p;
+    validate(events, Math.max(step, events.at(-1)?.step || 0));
+    const key = model.version + "-" + skip;
+    let entry = cache.get(key);
+    if (
+      !entry ||
+      entry.run.c.step > step ||
+      JSON.stringify(events.slice(0, entry.run.cursor)) !== entry.prefix ||
+      events[entry.run.cursor]?.step < entry.run.c.step
+    ) {
+      entry = { run: new Run(model) };
+      if (cache.size > 4) cache.clear();
+      cache.set(key, entry);
+    }
+    const r = entry.run.advance(events, step, skip);
+    entry.prefix = JSON.stringify(events.slice(0, entry.run.cursor));
+    const result = {
+      ...r,
+      s: r.s.slice(),
+      hits: r.hits.map(({ cells, seq, end, step }) => ({
+        seq,
+        end,
+        step,
+        removed: cells.length,
+        filled: cells.filter((i) => r.s[i]).length,
+      })),
+    };
+    if (p.verify) {
+      result.digest = await digest(model, events, r.step, result.s);
+      result.stateHash = await hash(result.s);
+    }
+    postMessage({ id: p.id, result });
+  } catch (e) {
+    postMessage({ id: p.id, error: e.message });
+  }
+};

@@ -1,0 +1,126 @@
+"""Run against a disposable loopback database. Never touches the operator DB."""
+import os,json,subprocess,time,sys,tempfile,urllib.request
+from pathlib import Path
+from playwright.sync_api import sync_playwright,expect
+root=Path('test-results')
+root.mkdir(exist_ok=True)
+base='http://127.0.0.1:4289'
+def read(path):return json.load(urllib.request.urlopen(base+path,timeout=4))
+def go(p,path):
+    p.goto(base+path,timeout=45000)
+    p.wait_for_selector('h1')
+    p.wait_for_timeout(220)
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),(p.url,p.viewport_size)
+    assert p.evaluate('getComputedStyle(document.documentElement).backgroundColor')=='rgb(17, 18, 20)'
+    assert not p.locator('#retry').count(),(path,p.inner_text('main')[:150])
+def shot(p,name):
+    p.evaluate('scrollTo(0,0)')
+    p.wait_for_timeout(100)
+    p.screenshot(path=root/(name+'.png'))
+def run(pw,kind):
+    b=pw.chromium.launch(channel=os.getenv('CHROME_CHANNEL','chrome')) if kind=='chrome' else pw.firefox.launch()
+    errors=[]
+    p=b.new_page(viewport={'width':1440,'height':1060},color_scheme='light')
+    p.set_default_timeout(15000)
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    go(p,'/')
+    expect(p.locator('#live')).to_have_text('3,225',timeout=18000)
+    p.click('#pause');p.click('#grid')
+    assert p.is_enabled('#erase')
+    shot(p,kind+'-desktop')
+    p.click('#erase')
+    expect(p.locator('#damage')).to_have_text('1')
+    shot(p,kind+'-cut')
+    p.click('#pause')
+    expect(p.locator('#recovery')).to_have_text('1')
+    p.click('#pause')
+    with p.expect_download() as download:p.click('#download')
+    file=root/(kind+'.json')
+    download.value.save_as(file)
+    subprocess.run(['node','tools/verify.js',str(file)],check=True)
+    p.click('#events a')
+    p.wait_for_selector('#delta')
+    expect(p.locator('#delta')).to_contain_text('#1')
+    p.click('#diff');p.click('#next');p.click('#prev');p.click('#align')
+    shot(p,kind+'-replay')
+    url=p.url
+    p.reload();p.wait_for_selector('#delta');assert p.url==url
+    p.click('#play');p.wait_for_timeout(400)
+    go(p,'/verify')
+    p.set_input_files('#file',file)
+    expect(p.locator('#events')).to_contain_text('local')
+    p.click('#check')
+    expect(p.locator('#result')).to_contain_text('match this record')
+    record=json.loads(file.read_bytes());record['events'][0]['x']+=1
+    bad=root/'bad.json';bad.write_text(json.dumps(record))
+    p.set_input_files('#file',bad)
+    expect(p.locator('#result')).to_have_text('Not checked')
+    p.click('#check');expect(p.locator('#result')).to_contain_text('Mismatch')
+    go(p,'/')
+    p.click('#reset');p.focus('#grid');p.keyboard.press('Enter');p.keyboard.press('Enter')
+    expect(p.locator('#live')).to_have_text('0')
+    p.wait_for_timeout(500);assert p.inner_text('#live')=='0'
+    p.click('#reset');p.click('#step');expect(p.locator('#position')).to_have_text('Step 1')
+    p.click('#grid');p.click('#clear');assert p.is_disabled('#erase')
+    go(p,'/methods')
+    p.click('#grow');p.click('#hole');p.click('#once');p.click('#half');p.click('#reset')
+    p.click('#zoom button');shot(p,kind+'-methods')
+    go(p,'/generations')
+    p.click('#compare');p.wait_for_selector('#rightgrid')
+    shot(p,kind+'-archive')
+    p.select_option('#filter',index=2)
+    assert not p.locator('#records section').count()
+    go(p,'/shared')
+    second=b.new_page(viewport={'width':1024,'height':850},color_scheme='dark')
+    second.set_default_timeout(10000)
+    go(second,'/shared')
+    n=int(p.inner_text('#damage'))
+    second.context.set_offline(True)
+    expect(second.locator('#sync')).to_contain_text('Sync paused')
+    p.click('#grid');p.click('#erase')
+    expect(p.locator('#damage')).to_have_text(str(n+1))
+    second.context.set_offline(False)
+    expect(second.locator('#damage')).to_have_text(str(n+1))
+    second.reload();expect(second.locator('#damage')).to_have_text(str(n+1))
+    data=read('/api/runs/1')
+    js="""async g=>{const u=await import('/ui.js');return (await u.checked(g,await u.load(g.model,g.sha))).digest}"""
+    first=p.evaluate(js,data);other=second.evaluate(js,data)
+    assert first==other==data['digest']
+    print(kind,'reconnect and digest match',data['step'],first,flush=True)
+    (root/(kind+'-shared.json')).write_text(json.dumps(data))
+    go(p,'/generations/1')
+    p.click('#events a:first-of-type' if n==0 else '#events .entry:first-child a')
+    p.wait_for_selector('#delta')
+    go(second,p.url[len(base):])
+    assert second.inner_text('#delta')==p.inner_text('#delta')
+    shot(second,kind+'-tablet')
+    go(p,'/verify?id=1')
+    p.click('#check');expect(p.locator('#result')).to_contain_text('match this record')
+    shot(p,kind+'-verify')
+    for width in (390,360):
+        mob=b.new_page(viewport={'width':width,'height':1000},has_touch=True,color_scheme='light')
+        mob.set_default_timeout(10000)
+        go(mob,'/')
+        mob.tap('#grid');assert mob.is_disabled('#erase')
+        mob.tap('.segments button:last-child');mob.tap('#grid')
+        assert mob.is_enabled('#erase')
+        mob.wait_for_timeout(4400)
+        shot(mob,kind+'-mobile-'+str(width))
+        mob.tap('#menu');assert mob.is_visible('nav')
+        mob.tap('#menu');mob.tap('.langs a:last-child')
+        mob.wait_for_selector('html[lang=zh-CN] h1')
+        for route in ['/','/methods','/verify','/generations','/shared','/privacy','/missing','/generations/1/replay?event=1&step='+str(data['step'])]:
+            go(mob,route)
+            assert mob.locator('html').get_attribute('lang')=='zh-CN'
+        mob.click('#switch');mob.close()
+    assert not errors,errors
+    print(kind,'browser PASS',flush=True)
+    b.close()
+if __name__=='__main__':
+ with tempfile.TemporaryDirectory() as d:
+    proc=subprocess.Popen(['node','server.js'],env={**os.environ,'DB':str(Path(d)/'qa.sqlite'),'PORT':'4289','SANDBOX':'1','HOST':'127.0.0.1','STATIC_ROOT':'dist','ORIGIN':base})
+    try:
+        time.sleep(1)
+        with sync_playwright() as pw:
+            for kind in sys.argv[1:] or ['chrome','firefox']:run(pw,kind)
+    finally:proc.terminate();proc.wait()

@@ -1,0 +1,16 @@
+PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS identity(name TEXT PRIMARY KEY CHECK(name IN ('ca','x')),value TEXT NOT NULL);
+PRAGMA synchronous=FULL;
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS generations(
+ id INTEGER PRIMARY KEY, model TEXT NOT NULL, sha TEXT NOT NULL, started INTEGER NOT NULL,
+ network TEXT NOT NULL, config TEXT NOT NULL, stop INTEGER, reason TEXT,
+ UNIQUE(network,config)
+);
+CREATE TABLE IF NOT EXISTS events(
+ generation INTEGER REFERENCES generations(id), seq INTEGER NOT NULL, id TEXT UNIQUE NOT NULL,
+ step INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(generation,seq)
+);
+CREATE TABLE IF NOT EXISTS checkpoints(
+ generation INTEGER PRIMARY KEY REFERENCES generations(id), step INTEGER, n INTEGER, digest TEXT
+);

@@ -1,0 +1,43 @@
+{
+  "models": [
+    {
+      "id": "cw1",
+      "sha": "2e4c045c10c71e1f879902e18777848ca6ae6dedad72b98b2f03abcaf65f7a0d",
+      "bytes": 247
+    },
+    {
+      "id": "cw2",
+      "sha": "b21caba0e4ac4fc6e05dc901ecacd4e20a53f0f77b4eabba5903652edf016661",
+      "bytes": 310
+    }
+  ],
+  "trainEvents": [
+    {
+      "seq": 1,
+      "step": 48,
+      "x": 72,
+      "y": 40,
+      "size": 16
+    },
+    {
+      "seq": 2,
+      "step": 52,
+      "x": 87,
+      "y": 43,
+      "size": 8
+    }
+  ],
+  "holdout": [
+    {
+      "seq": 1,
+      "x": 88,
+      "y": 45,
+      "size": 8,
+      "step": 55
+    }
+  ],
+  "samples": [
+    "006dfc27c924a30b64a7037c25f5e76238563ce014fafbbcf69db340fa28ad15",
+    "6c705e905977a172ba5d970c2646b2dae67326ef1c88077216420e0a950bde84"
+  ]
+}

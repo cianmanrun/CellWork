@@ -1,0 +1,1 @@
+{"version":"cw1","parent":null,"trainingRows":4000,"origin":7760,"seed":2379,"width":160,"height":96,"rule":"local-resistance-v1","bias":1508,"weights":[[0,256,0,-143,185582],[0,256,0,-102,5392],[0,0,256,0,523],[-256,0,0,256,529],[0,256,0,0,-98]]}

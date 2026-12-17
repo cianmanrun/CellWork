@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 500 500" role="img" aria-label="CellWork">
+  <rect width="500" height="500" fill="#000000"/>
+  <g fill="#F7931A">
+    <path d="M 424.1732369 226 A175 175 0 1 0 424.1732369 274 H334.9709845 A87.5 87.5 0 1 1 334.9709845 226 Z"/>
+    <rect x="226.8267631" y="226" width="48" height="48"/>
+  </g>
+</svg>

@@ -163,7 +163,7 @@ export function compute(
   });
 }
 export const manifest = () => get("/models.json");
-export async function load(id = "cw3", sha) {
+export async function load(id = "cw4", sha) {
   const expected = (await manifest()).models.find((m) => m.id === id)?.sha;
   if (!expected || (sha && sha !== expected)) throw Error("hash");
   const model = await get("/" + id + ".json");
@@ -200,7 +200,7 @@ export function render(
 ) {
   const ctx = canvas.getContext("2d"),
     n = W * H,
-    active = s.length === n * 3;
+    active = s.length >= n * 3;
   ctx.clearRect(0, 0, 1600, 960);
   for (let i = 0; i < n; i++) {
     const value = s[i];
@@ -247,8 +247,6 @@ export function render(
   inspect?.();
   if (rect) {
     const box = [rect.x * 10, rect.y * 10, rect.size * 10, rect.size * 10];
-    ctx.fillStyle = "#0008";
-    ctx.fillRect(...box);
     ctx.strokeStyle = "#fff";
     ctx.lineWidth = 3;
     ctx.setLineDash([9, 6]);

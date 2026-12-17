@@ -14,7 +14,7 @@ import {
 } from "./ui.js";
 // Same seed and injury time in both runs. No recorded frames or stored outcomes.
 export function assay() {
-  return `<section id="assay"><div class="label">CW3 · Two colonies</div>
+  return `<section id="assay"><div class="label">CW4 · Two colonies</div>
  <h2>Can a colony heal and still die?</h2>
  <p>Both colonies start from the same pixel. At step 100, one loses an 8 × 8 square from its center. The other loses a 16 × 16 square. Press Run both to watch the next 300 steps.</p>
  <div class="pair">${[8, 16].map((size, i) => `<figure><div class="row"><h3>${size} × ${size}</h3><output id="assay-live-${i}"></output></div>${grid("assay-" + i)}<figcaption id="assay-status-${i}"></figcaption></figure>`).join("")}</div>
@@ -22,7 +22,7 @@ export function assay() {
  <div class="controls">${btn("assay-play", "Run both", "primary") + btn("assay-start", "At injury") + btn("assay-end", "See outcome")}<output id="assay-step"></output></div></section>`;
 }
 export async function mountAssay() {
-  const m = await load("cw3"),
+  const m = await load("cw4"),
     logs = [8, 16].map((size) => [
       { seq: 1, step: 100, x: 80 - size / 2, y: 48 - size / 2, size },
     ]);

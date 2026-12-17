@@ -1446,3 +1446,87 @@ dialog::backdrop {
     line-height: 1.4;
   }
 }
+
+#wound {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 14px 0;
+  border-block: 1px solid var(--line);
+  margin-top: 12px;
+}
+.lenses {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.lenses figure {
+  width: clamp(54px, 5vw, 80px);
+  text-align: center;
+}
+.lenses canvas {
+  aspect-ratio: 1;
+  height: auto;
+  width: 100%;
+  border: 1px solid #303030;
+  display: block;
+}
+.lenses figcaption,
+.diagnosis small {
+  font: 11px/1.5 var(--mono);
+  color: var(--mid);
+  margin-top: 4px;
+}
+.diagnosis {
+  font: 13px/1.45 var(--sans);
+  color: var(--ink);
+}
+#regrowth {
+  font: 13px/1.5 var(--mono);
+  color: var(--accent);
+}
+@media (max-width: 650px) {
+  #wound {
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .lenses {
+    width: 100%;
+  }
+  .lenses figure {
+    flex: 1;
+  }
+  .diagnosis {
+    font-size: 13px;
+  }
+}
+
+.inherit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(36px, 6vw, 110px);
+  align-items: start;
+}
+.inherit small {
+  display: block;
+  color: var(--accent);
+  font: 11px var(--mono);
+  letter-spacing: 0.09em;
+  margin-bottom: 16px;
+}
+.inherit p:first-child {
+  margin-top: 0;
+}
+.inherit h2 {
+  max-width: 22ch;
+  text-wrap: balance;
+}
+.story h2 {
+  text-wrap: balance;
+}
+@media (max-width: 800px) {
+  .inherit {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}

@@ -44,7 +44,7 @@ export async function experiment(shared, id) {
     !q.has("local") &&
     runs[0]?.network &&
     runs[0].network !== "sandbox" &&
-    runs[0].stop === null
+    (runs[0].network === "community" || runs[0].stop === null)
   )
     shared = true;
   if (shared && !runs.length)
@@ -60,13 +60,16 @@ export async function experiment(shared, id) {
     ? await get("/api/runs/" + (id || runs[0].id) + "?resume=1")
     : null;
   const sandbox = g?.network === "sandbox",
+    community = g?.network === "community",
     detail = !!id,
-    model = await load(g?.model || q.get("model") || "cw3", g?.sha);
+    model = await load(g?.model || q.get("model") || "cw4", g?.sha);
   const mode = !shared
     ? "Local trial"
-    : sandbox
-      ? "Shared sandbox"
-      : "Shared experiment";
+    : community
+      ? "Shared live · Off-chain"
+      : sandbox
+        ? "Shared sandbox"
+        : "Shared experiment";
   let events = g?.events || [],
     r = shared ? await checked(g, model, true) : await compute(model, [], 0),
     view = r;
@@ -93,9 +96,16 @@ export async function experiment(shared, id) {
   const tickMs = g?.config.tick || 65;
   const active = model.rule === "excitable-v1";
   const badge = shared ? mode : "Local trial · No wallet needed";
-  const buttonLabel = "Try the eraser";
-  const strokeLabel =
-    shared && !sandbox ? "Review transaction" : "Erase selection";
+  const buttonLabel = community
+    ? "Erase for all"
+    : shared
+      ? "Select a spot"
+      : "Erase center";
+  const strokeLabel = community
+    ? "Erase for all"
+    : shared && !sandbox
+      ? "Review transaction"
+      : "Erase selection";
   const options = [4, 8, 16]
     .map(
       (n) =>
@@ -136,16 +146,16 @@ export async function experiment(shared, id) {
   const liveChain = shared && g.network === "mainnet-beta";
   const purpose = liveChain
     ? "Everyone on Solana gets an eraser. Every confirmed cut lands on the same colony."
-    : "I’m building a public experiment. I plan to inscribe a tiny neural network on <strong>Bitcoin</strong>, then give everyone on <strong>Solana</strong> an eraser.";
+    : "I want to put a self-healing neural network on <strong>Bitcoin</strong> and give everyone on <strong>Solana</strong> an eraser.";
+  const subject = model.shape ? "an orange pixel heart" : "a colony of cells";
   const stage = detail
     ? `<h1>Generation ${id}</h1>
        <p>${mode} · ${g.network} · ${dt(g.started)}</p>
        <p>${g.stop === null ? "This colony is still alive." : g.reason === "extinct" ? "The last cell died." : "This run was closed by the operator."} Pick an event below to see what the colony looked like at that moment.</p>`
     : `<h1>One pixel against <br>the entire internet.</h1>
       <p class="mission">${purpose}</p>
-      <p>One orange pixel grows into a colony of cells that can heal itself. Erase a corner and watch the surviving cells try to grow it back.</p>
-      <p>What if someone on the other side of the world erases another piece before it heals?</p>
-      <p class="challenge">How long can it survive?</p>`;
+      <p>A single cell grows into ${subject}. Erase a piece and the surviving cells try to grow it back. What if someone else takes another bite before it heals?</p>
+      <p class="challenge">${community ? "One shared heart. " : ""}How long can it survive?</p>`;
   const playground = `<div class="playground" id="experiment" tabindex="-1">
       <div class="control-bar">
         <span id="badge">${badge}</span>
@@ -159,6 +169,10 @@ export async function experiment(shared, id) {
         <div class="actions">${btn("restart", "Grow again", "primary") + btn("resume-run", "Return to run", "primary")}${action}</div>
       </div>
       <div class="instruction"><span id="fig"></span><span id="feedback" role="status"></span></div>
+      <div id="wound" hidden>
+        <div class="lenses">${["Before", "Erased", "Now"].map((label, i) => `<figure><canvas width="260" height="260" id="lens${i}" aria-label="${label}"></canvas><figcaption>${label}</figcaption></figure>`).join("")}</div>
+        <div class="diagnosis"><output id="regrowth"></output><div id="condition"></div><small id="population"></small></div>
+      </div>
       <div class="context"><span id="sync"></span><span id="receipt"></span>${detail || shared ? link(local, "Run a local copy") : !isStatic && runs.length ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
    </div>`;
   main(`<article class="opening">
@@ -170,15 +184,25 @@ export async function experiment(shared, id) {
       <div class="result"><small>Last cut</small><output id="recent"></output><span id="outcome"></span></div>
     </div>
     <section class="story">
-      <div><h2>One colony, many erasers</h2>
-        <p>${detail ? "This page is read-only. You can replay a cut or run your own copy without changing the record." : !shared ? "Today you’re trying a private copy in your browser. Only you can hurt it." : sandbox ? "This is a shared sandbox. Everyone connected to this server sees the same colony. Cuts are recorded locally." : `This is a shared run on <strong>${g.network}</strong>. Once a cut is finalized, everyone watching sees the same damage.`}</p>
-        <p>${liveChain ? "Everyone shares this colony." : "In the public experiment, a cut you make here would appear on every screen."} When the last cell dies, that generation ends for everyone.</p>
+      <div><h2>It started with a single cell.</h2>
+        <p>In 2020, researchers at Google and Tufts University taught a tiny neural network to grow a picture from one cell. During training, they punched holes in the picture. The surviving cells learned to fill them in.</p>
+        <p>They called it a <strong>neural cellular automaton</strong>. Each cell sees just eight neighbors. Together, they can rebuild a shape none of them can see.</p>
+        <p>${link("https://distill.pub/2020/growing-ca/", "Read the paper")} · ${link("https://davidpreichert.github.io/neural-ca/demo.html", "Try the ladybug experiment")}</p>
       </div>
-      <div class="story-copy"><dl class="chains">
-        <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves the model and its starting rules." : "An inscription would store the network and its starting rules so anyone could recover them."} Your browser runs those rules to grow the cells.</dd></div>
-        <div><dt>Solana</dt><dd>${liveChain ? "Solana records" : "Solana would record"} where and when each person uses the eraser. Anyone can replay the cuts in order and check the result.</dd></div>
+      <div class="story-copy">
+        <h2>What if the whole internet had an eraser?</h2>
+        <p>I wanted to grow an orange heart and let strangers test its limits. ${detail ? "You’re viewing the record of one generation." : community ? "Everyone here shares one heart. We record each cut in a public log, off-chain." : !shared ? "This copy lives in your browser. Only you can hurt it." : sandbox ? "Everyone on this sandbox shares the same colony." : "Every finalized cut affects the same colony."}</p>
+        <dl class="chains">
+        <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves" : "I plan to inscribe"} the network weights, seed cell and growth rules. Your browser runs the model.</dd></div>
+        <div><dt>Solana</dt><dd>${liveChain ? "Each cut records" : "The plan is to record"} each cut’s location, size, timing and order so anyone can replay the damage.</dd></div>
         </dl>
       </div>
+    </section>
+    <section class="inherit">
+      <div><small>THE NEXT GENERATION</small><h2>If we killed it yesterday, would the same trick work today?</h2></div>
+      <div><p>When the last cell dies, that generation ends. Rewind a few seconds. Did the final cut kill it, or was it already too late?</p>
+      <p>We can train the next model on the damaged cells just before they died. Then we can replay the same cuts on both generations, in the same order, and test new cuts neither has seen.</p>
+      <p>${link("/generations#assay", "Try two cuts side by side")} · ${link("/methods#training", "How training works")}</p></div>
     </section>
     <section class="journal">
       <div class="row"><h2>Did it grow back?</h2><div class="controls">${btn("back", "Back to live") + btn("replay", "Open replay") + btn("download", "Download run data", "text")}</div></div>
@@ -213,7 +237,7 @@ export async function experiment(shared, id) {
       <div class="row"><h2>Experiment record</h2>${link("/" + model.version + ".json", "Model JSON")}</div>
       <div class="pair">
         <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
-        <dl>${stat("Network layers", active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", fields.length + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
+        <dl>${stat("Network layers", model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", fields.length + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
       </div>
       <div class="resources">${link("/methods", "Read the methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
     </section>`);
@@ -225,7 +249,51 @@ export async function experiment(shared, id) {
     $("#reset").title = $("#reset").ariaLabel = "Reset to seed";
   }
 
-  let lastLocalCut = null;
+  let lastLocalCut = null,
+    slowUntil = -1,
+    nextTick = 0,
+    focusCut = null;
+  function lens(i, source, cut) {
+    const side = cut.size + 8,
+      ctx = $("#lens" + i).getContext("2d");
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, 260, 260);
+    ctx.drawImage(
+      source,
+      (cut.x - 4) * 10,
+      (cut.y - 4) * 10,
+      side * 10,
+      side * 10,
+      0,
+      0,
+      260,
+      260,
+    );
+  }
+  function report() {
+    const cut = focusCut,
+      h = view.hits.at(-1);
+    $("#wound").hidden = !cut || !h || cut.seq !== h.seq || at !== null;
+    if ($("#wound").hidden) return;
+    lens(2, canvas, cut);
+    const coreLost =
+      active && !view.s.subarray(0, W * H).some((v) => v >= model.meristem);
+    set("regrowth", h.filled + " / " + h.removed + " spots filled");
+    set(
+      "condition",
+      !view.live
+        ? "Extinct. No cells remain."
+        : coreLost
+          ? "The energy core is gone. Even if the gap closes, the colony will die."
+          : h.end > 0
+            ? "The wound healed. The colony is still alive."
+            : "Living neighbors can grow into the gap.",
+    );
+    set(
+      "population",
+      fmt(cut.beforeCount) + " before · " + fmt(view.live) + " alive now",
+    );
+  }
   const canvas = $("#grid"),
     feedback = (s) => {
       clearTimeout(feedback.timer);
@@ -254,7 +322,23 @@ export async function experiment(shared, id) {
     { rootMargin: "120px" },
   ).observe($("#plane"));
   function preview() {
-    render(canvas, view.s, rect || canvas.hover, null, -1, tools.probe);
+    render(canvas, view.s, null, null, -1, tools.probe);
+    report();
+    const mark =
+      rect ||
+      canvas.hover ||
+      (focusCut && at === null && view.live && view.step - focusCut.step <= 14
+        ? focusCut
+        : null);
+    if (mark) {
+      const ctx = canvas.getContext("2d");
+      ctx.save();
+      ctx.strokeStyle = mark === focusCut ? "#f7931a" : "white";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 6]);
+      ctx.strokeRect(mark.x * 10, mark.y * 10, mark.size * 10, mark.size * 10);
+      ctx.restore();
+    }
     $("#extinct").hidden = !!view.live;
     if (
       (planeVisible || paused || at !== null || !view.live) &&
@@ -282,7 +366,13 @@ export async function experiment(shared, id) {
             : view.live
               ? paused && !shared
                 ? "Paused. Press play to see the colony grow."
-                : "Pick a spot on the colony. You can move it before you erase."
+                : community
+                  ? "Erase the edge, or tap a different spot. Everyone will see this cut."
+                  : shared
+                    ? "Choose a spot, then confirm your cut."
+                    : view.step < slowUntil
+                      ? "Slow motion · Each step runs the same network."
+                      : "Erase the center, or tap the colony to choose a spot."
               : "No living cells",
     );
     if (!detail) {
@@ -389,7 +479,7 @@ export async function experiment(shared, id) {
       if (!rect && view.live)
         feedback("Cut healed in " + fmt(h.end - h.step) + " steps.");
     }
-    if (shared && !sandbox && !detail) {
+    if (shared && !sandbox && !community && !detail) {
       const pending = JSON.parse(
         localStorage.getItem("cellwork-pending") || "null",
       );
@@ -410,7 +500,9 @@ export async function experiment(shared, id) {
       set(
         "sync",
         connected
-          ? g.network + " · " + "Synchronized"
+          ? community
+            ? "Shared · Synced"
+            : g.network + " · " + "Synchronized"
           : "Sync paused. Last checked " +
               dt(last) +
               " · " +
@@ -432,7 +524,7 @@ export async function experiment(shared, id) {
     chart(r, events, view.step);
     preview();
   }
-  function list() {
+  function list(pair) {
     const cut = events.findLast((e) => e.removed);
     const figures = $("#beforeAfter");
     figures.hidden = !cut;
@@ -445,13 +537,20 @@ export async function experiment(shared, id) {
         grid("after") +
         cap(3, "After the cut", "−" + cut.removed) +
         "</figure>";
-      Promise.all([
-        compute(model, events.slice(0, cut.seq - 1), cut.step),
-        compute(model, events.slice(0, cut.seq), cut.step),
-      ]).then(([a, b]) => {
+      (pair
+        ? Promise.resolve(pair)
+        : Promise.all([
+            compute(model, events.slice(0, cut.seq - 1), cut.step),
+            compute(model, events.slice(0, cut.seq), cut.step),
+          ])
+      ).then(([a, b]) => {
         if (cut === events.findLast((e) => e.removed)) {
           render($("#before"), a.s);
           render($("#after"), b.s);
+          focusCut = { ...cut, beforeCount: a.live };
+          lens(0, $("#before"), cut);
+          lens(1, $("#after"), cut);
+          preview();
         }
       });
     }
@@ -497,8 +596,12 @@ export async function experiment(shared, id) {
           sizes.forEach((a) => (a.ariaPressed = String(a === b)));
           armed = true;
           canvas.classList.add("armed");
-          if (rect) select(rect.x, rect.y);
-          else feedback("Tap or drag on the colony.");
+          if (rect)
+            select(
+              rect.x + (rect.size - size) / 2,
+              rect.y + (rect.size - size) / 2,
+            );
+          else feedback("");
           preview();
         }),
     );
@@ -590,13 +693,15 @@ export async function experiment(shared, id) {
         armed = true;
         canvas.classList.add("armed");
         canvas.focus({ preventScroll: true });
-        // Suggest a living patch near the edge. The next click confirms it.
+        // Default public cuts to the flank. Center cuts can destroy the core.
         let best = Infinity,
           target;
         for (let i = 0; i < W * H; i++) {
           if (!view.s[i]) continue;
           const distance =
-            ((i % W) - 0.63 * W) ** 2 + (Math.floor(i / W) - 0.45 * H) ** 2;
+            ((i % W) - (community || (shared && !sandbox) ? 0.64 : 0.5) * W) **
+              2 +
+            (Math.floor(i / W) - 0.5 * H) ** 2;
           if (distance < best) {
             target = i;
             best = distance;
@@ -604,7 +709,7 @@ export async function experiment(shared, id) {
         }
         if (target !== undefined)
           select((target % W) - size / 2, Math.floor(target / W) - size / 2);
-        return;
+        if (!rect || (shared && !community)) return;
       }
       sending = true;
       preview();
@@ -617,15 +722,18 @@ export async function experiment(shared, id) {
       try {
         if (shared) {
           const payload = { ...e, generation: g.id, id: crypto.randomUUID() };
-          if (sandbox) await get("/api/stroke", payload);
+          if (sandbox || community) await get("/api/stroke", payload);
           else if (!(await wallet(g, payload, feedback))) return;
           clear();
           await refresh();
         } else {
           e.removed = indices(e).filter((i) => r.s[i]).length;
+          const before = r;
           const updated = events.concat(e);
           r = view = await compute(model, updated, e.step);
           events = updated;
+          slowUntil = e.step + 12;
+          nextTick = performance.now() + tickMs * 6;
           lastLocalCut = e.seq;
           clear();
           feedback(
@@ -634,10 +742,10 @@ export async function experiment(shared, id) {
               (r.live
                 ? paused
                   ? " Press play to watch."
-                  : " Watch the gap."
+                  : " Slow motion · 1/6 speed."
                 : " The colony died."),
           );
-          list();
+          list([before, r]);
         }
       } catch (err) {
         feedback("Not applied or pending. Check the record before retrying.");
@@ -650,13 +758,17 @@ export async function experiment(shared, id) {
     on("copy", () => copy());
     on("start", () => (location.href = site(url(null, 0))));
   }
-  let revision = 0;
+  let revision = 0,
+    poll = 0;
   async function refresh() {
+    const token = ++poll;
     try {
       const update = await get("/api/runs/" + g.id + "?from=" + events.length);
+      if (token !== poll) return;
       update.events = events.concat(update.events);
       const next = await checked(update, model, true),
         changed = events.length !== update.events.length;
+      if (token !== poll) return;
       g = update;
       r = next;
       events = g.events;
@@ -671,7 +783,7 @@ export async function experiment(shared, id) {
         }
       }
     } catch {
-      connected = false;
+      if (token === poll) connected = false;
     }
     paint();
   }
@@ -711,13 +823,19 @@ export async function experiment(shared, id) {
       at = null;
       events = [];
       lastLocalCut = null;
+      focusCut = null;
+      slowUntil = -1;
+      nextTick = 0;
       r = view = seedView;
       clear();
       paint();
       list();
     });
     setInterval(() => {
-      if (!paused && !document.hidden) advance();
+      if (!paused && !document.hidden && performance.now() >= nextTick) {
+        if (r.step < slowUntil) nextTick = performance.now() + tickMs * 6;
+        advance();
+      }
     }, tickMs);
   } else if (g.stop === null)
     setInterval(async () => {

@@ -95,6 +95,20 @@ function compile(m) {
   tables.set(m, lut);
   return lut;
 }
+// Relative displacement travels through live neighbors. No global position,
+// target raster, external clock or forced regrowth is supplied to the rule.
+function fitMargins(shape) {
+  const table = [];
+  for (let x = 0; x <= 128; x++) {
+    const values = shape.margins[0].slice();
+    for (let i = 0; i < shape.knots.length; i++) {
+      const h = Math.max(0, x - shape.knots[i]);
+      for (let j = 0; j < 2; j++) values[j] += h * shape.margins[i + 1][j];
+    }
+    table.push(values);
+  }
+  return table;
+}
 function pulse(c) {
   const a = c.s,
     b = c.next,
@@ -111,7 +125,9 @@ function pulse(c) {
       right = x < W - 1 ? i + 1 : -N * 4;
     let n = 0,
       excited = 0,
-      peak = 0;
+      peak = 0,
+      dx = 0,
+      dy = 0;
     for (let k = -1; k <= 1; k++) {
       const offset = k * W;
       for (let j = -1; j <= 1; j++) {
@@ -121,7 +137,13 @@ function pulse(c) {
         n++;
         if (a[id + N] >= 205) excited++;
         const v = a[id] - (k && j ? 2 : 0);
-        if (v > peak) peak = v;
+        if (v > peak) {
+          peak = v;
+          if (c.margins) {
+            dx = a[id + 3 * N] - j;
+            dy = a[id + 4 * N] - k;
+          }
+        }
       }
     }
     const p = a[i],
@@ -144,6 +166,24 @@ function pulse(c) {
         source ? p : p - upkeep,
         peak - lut[idx] - (signal > 145 ? 4 : 0),
       );
+      if (c.margins) {
+        if (p) {
+          dx = a[i + 3 * N];
+          dy = a[i + 4 * N];
+        }
+        const [upper, lower] = c.margins[Math.min(128, Math.abs(dx - 128))];
+        const y = (dy - 128) * 1024;
+        const margin = Math.min(y - upper, lower - y);
+        const drain = Math.max(0, Math.round(-margin / 4));
+        energy = Math.max(
+          0,
+          source ? p : p - upkeep,
+          peak -
+            Math.max(2, Math.round(lut[idx] * 0.47)) -
+            (signal > 145 ? 2 : 0) -
+            drain,
+        );
+      }
       if (energy > 0) {
         const drive = lut[idx + 1];
         const fire =
@@ -160,6 +200,10 @@ function pulse(c) {
       live++;
       if (!p) births++;
     } else if (p) losses++;
+    if (c.margins) {
+      b[i + 3 * N] = energy ? dx : 0;
+      b[i + 4 * N] = energy ? dy : 0;
+    }
     b[i] = energy;
     b[i + N] = nextSignal;
     b[i + 2 * N] = nextDebt;
@@ -182,7 +226,9 @@ export class Colony {
     this.losses = 0;
     this.firing = 0;
     this.pulsed = m.rule === "excitable-v1";
-    this.s = new Uint8Array(this.pulsed ? 3 * N : N);
+    this.margins = m.shape ? fitMargins(m.shape) : null;
+    this.s = new Uint8Array(this.margins ? 5 * N : this.pulsed ? 3 * N : N);
+    if (this.margins) this.s[3 * N + m.origin] = this.s[4 * N + m.origin] = 128;
     this.s[m.origin] = 255;
     if (this.pulsed) {
       this.s[N + m.origin] = 255;
@@ -256,6 +302,7 @@ export class Colony {
       if (this.s[i]) {
         this.s[i] = 0;
         if (this.pulsed) this.s[i + N] = this.s[i + 2 * N] = 0;
+        if (this.margins) this.s[i + 3 * N] = this.s[i + 4 * N] = 0;
         removed++;
       }
     this.live -= removed;

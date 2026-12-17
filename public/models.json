@@ -44,6 +44,17 @@
           "seq": 2
         }
       ]
+    },
+    {
+      "id": "cw4",
+      "sha": "e3c43724c563fa37d482e4a8063d5d225f421cd68ab851d185bad2585056e801",
+      "bytes": 839,
+      "parent": "cw3",
+      "loss": 0.016733017072694627,
+      "trainingRows": 441,
+      "objective": "Squared boundary error in cells",
+      "inputs": [],
+      "training": []
     }
   ],
   "trainEvents": [

@@ -290,12 +290,12 @@ export async function methods() {
         "Press <strong>Run 32 steps</strong> to grow a colony. Select a cell to see how much energy it and its eight neighbors have. A zero is an empty spot. Punch a hole, then advance a step at a time to watch the edge change. This idea of learning from nearby cells comes from " +
           paper +
           ".",
-        `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "CW3")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
+        `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "CW4")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
       ) +
       text(
         "damage",
         "Why might a gap close?",
-        "Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears energy, signal and rest at once.</p><p>In CW3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +
+        "Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears every channel at once.</p><p>In CW3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +
           demo +
           " for a different learned repair task.",
       ) +
@@ -308,7 +308,7 @@ export async function methods() {
       text(
         "replay",
         "How can everyone reproduce a run?",
-        "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. Local time is 65 ms per step. The sandbox defaults to 250 ms. A Solana run uses finalized slot offsets from initialization plus one. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
+        "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. Local time is 65 ms per step. Playback slows for 12 steps after a local cut. A community run uses an off-chain server clock and an ordered database journal. The sandbox defaults to 250 ms. A Solana run uses finalized slot offsets from initialization plus one. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
         "<p>" +
           "The proposed Bitcoin inscription would preserve the network, its starting state and the code for updating cells. Solana would order the cuts. Your browser computes the colony. A local run never writes to either chain." +
           " " +
@@ -318,7 +318,7 @@ export async function methods() {
       text(
         "training",
         "Can the next model survive the same damage?",
-        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>CW1 learned its output layer from 4,000 generated examples. CW2 also used injured CW1 colonies from steps 48 and 52. CW3 trained all layers on energy transfer and activation, including two injured CW2 states. The separate test cut happens at step 55.",
+        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>CW1 learned its output layer from 4,000 generated examples. CW2 also used injured CW1 colonies from steps 48 and 52. CW3 trained all layers on energy transfer and activation, including two injured CW2 states. The separate test cut happens at step 55.</p><p>CW4 inherits the pulse network and adds two bytes per cell. They carry horizontal and vertical distances from the seed, passed along by living neighbors. A small ReLU network fitted to 441 cross sections predicts the boundaries of the heart. Growing past those boundaries costs energy. The shape is a training target. No image is pasted into a wound. When the last high-energy cell is gone, a wound can close even as the rest of the heart runs out of energy.",
         link("/generations", "Compare models"),
       ),
   );
@@ -433,7 +433,7 @@ export async function verify() {
   );
   const panel = $("#evidence");
   async function show(g) {
-    const m = await load(g?.model || "cw3"),
+    const m = await load(g?.model || "cw4"),
       sha = await hash(JSON.stringify(m)),
       seed = new Colony(m);
     const data = g || {

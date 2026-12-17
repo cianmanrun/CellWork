@@ -1,8 +1,20 @@
 import { hash, W, H } from "./engine.js";
 export const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)];
+export const isStatic = document.documentElement.hasAttribute("data-pages");
+const base = isStatic
+  ? new URL(".", import.meta.url).pathname.slice(0, -1)
+  : "";
+export function site(url) {
+  if (!isStatic || !url.startsWith("/")) return url;
+  const route = url.replace(
+    /^\/(methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
+    "/$1/",
+  );
+  return base + route;
+}
 export const q = new URLSearchParams(location.search),
-  path = location.pathname;
+  path = location.pathname.slice(base.length).replace(/\/$/, "") || "/";
 export const zh = localStorage.getItem("language") === "zh",
   t = (en, cn) => (zh ? cn : en);
 export const fmt = (v) => Number(v).toLocaleString("en-US"),
@@ -10,7 +22,7 @@ export const fmt = (v) => Number(v).toLocaleString("en-US"),
 export const esc = (s) =>
   String(s).replace(/[<>"'&]/g, (a) => "&#" + a.charCodeAt(0) + ";");
 export const link = (url, label) =>
-  '<a href="' + esc(url) + '">' + label + "</a>";
+  '<a href="' + esc(site(url)) + '">' + label + "</a>";
 export const btn = (id, label, cls = "") =>
   '<button id="' + id + '" class="' + cls + '">' + label + "</button>";
 export const stat = (name, value, id = "") =>
@@ -69,7 +81,12 @@ export function save(filename, data) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 export async function get(url, body) {
-  const r = await fetch(url, {
+  if (isStatic && url.startsWith("/api/")) {
+    if (!body && url === "/api/runs") return [];
+    if (!body && url === "/api/identity") return get("/links.json");
+    throw Error("offline");
+  }
+  const r = await fetch(site(url), {
     signal: AbortSignal.timeout(12000),
     ...(body
       ? {
@@ -88,7 +105,7 @@ let worker,
 const pending = new Map();
 export function compute(model, events, step, skip = 0, verify = false) {
   if (!worker) {
-    worker = new Worker("/worker.js", { type: "module" });
+    worker = new Worker(site("/worker.js"), { type: "module" });
     worker.onmessage = ({ data }) => {
       const [resolve, reject] = pending.get(data.id);
       pending.delete(data.id);

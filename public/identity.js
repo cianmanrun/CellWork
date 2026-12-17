@@ -1,8 +1,8 @@
-import { $, t, get, notice } from "./ui.js";
+import { $, t, get, notice, site, isStatic } from "./ui.js";
 let previous;
 const icon = (name, title) => {
   const img = document.createElement("img");
-  img.src = "/brand/" + name + ".svg";
+  img.src = site("/brand/" + name + ".svg");
   img.width = 18;
   img.height = 18;
   img.alt = title;
@@ -27,7 +27,7 @@ export function identity() {
   ca.className = "address";
   social.className = "socials";
   const privacy = document.createElement("a");
-  privacy.href = "/privacy";
+  privacy.href = site("/privacy");
   privacy.textContent = t("Privacy", "隐私");
   const gh = target(
     "https://github.com/cianmanrun/CellWork",
@@ -76,7 +76,7 @@ export function identity() {
         paint({ error: true });
       }
     }
-    setTimeout(tick, 1500);
+    if (!isStatic) setTimeout(tick, 1500);
   }
   tick();
 }

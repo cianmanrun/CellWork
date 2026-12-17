@@ -4,6 +4,7 @@ import {
   t,
   zh,
   path,
+  site,
   link,
   btn,
   main,
@@ -28,12 +29,16 @@ const active =
       ? "/generations"
       : path;
 $("header").innerHTML =
-  '<a class="brand" href="/"><img src="/brand/CellWork.svg" alt="">CellWork</a><nav>' +
+  '<a class="brand" href="' +
+  site("/") +
+  '"><img src="' +
+  site("/brand/CellWork.svg") +
+  '" alt="">CellWork</a><nav>' +
   nav
     .map(
       ([p, n]) =>
         '<a href="' +
-        p +
+        site(p) +
         '" ' +
         (p === active ? 'aria-current="page" class="current"' : "") +
         ">" +

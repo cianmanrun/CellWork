@@ -6,6 +6,10 @@
 
 A living, editable 160 × 96 neural cellular automaton. Grow a colony from one cell, cut a hole in it, then replay the record with exactly one stroke omitted. The reference simulator runs locally without a wallet. Language controls switch between English and simplified Chinese.
 
+## GitHub Pages
+
+[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, both models, Methods and imported run verification work on this static host. Shared records, wallet submission and server-managed identity updates require the Node service. The Pages footer uses public/links.json at build time. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
+
 ## Run
 
 Use Node 24.14 or newer with npm. From a clean checkout run

@@ -4,6 +4,8 @@ import {
   t,
   q,
   path,
+  site,
+  isStatic,
   main,
   btn,
   title,
@@ -136,7 +138,7 @@ export async function experiment(shared, id) {
  <div class="segments">${[4, 8, 16].map((n) => '<button aria-pressed="' + (n === 16) + '">' + n + " × " + n + "</button>").join("")}</div>
  <div class="actions">${btn("erase", shared && !sandbox ? t("Review transaction", "核对交易") : label, "primary") + btn("clear", t("Clear", "取消"), "text")}</div>`
  }
- <div role="status" id="feedback"></div><a class="next" href="${shared ? local : "/shared"}">${shared ? t("Local trial", "本地试验") : runs[0]?.network === "sandbox" ? t("Open shared sandbox", "打开共享沙盒") : t("Open shared experiment", "打开公共实验")}</a>
+ <div role="status" id="feedback"></div><a class="next" href="${site(shared ? local : isStatic ? "/generations" : "/shared")}">${isStatic ? t("Compare models", "比较模型") : shared ? t("Local trial", "本地试验") : runs[0]?.network === "sandbox" ? t("Open shared sandbox", "打开共享沙盒") : t("Open shared experiment", "打开公共实验")}</a>
  <div id="sync" role="status"></div><div id="receipt"></div></aside></div>
  <section class="split summary"><div><div class="label">${t("Research question", "研究问题")}</div><h2>${question}</h2></div>
  <div><p>${explanation}</p>${link("/methods#recovery", t("Read the method", "阅读方法"))}</div></section>
@@ -180,8 +182,8 @@ export async function experiment(shared, id) {
         const a = e.target.closest("a");
         if (a) {
           e.preventDefault();
-          location.href = url(
-            events[events.length - 1 - all("#events a").indexOf(a)],
+          location.href = site(
+            url(events[events.length - 1 - all("#events a").indexOf(a)]),
           );
         }
       };
@@ -420,7 +422,7 @@ export async function experiment(shared, id) {
     });
   } else {
     on("copy", () => copy());
-    on("start", () => (location.href = url(null, 0)));
+    on("start", () => (location.href = site(url(null, 0))));
   }
   let revision = 0;
   async function refresh() {
@@ -513,7 +515,7 @@ export async function experiment(shared, id) {
     view = r;
     paint();
   });
-  on("replay", () => (location.href = url(events.at(-1), view.step)));
+  on("replay", () => (location.href = site(url(events.at(-1), view.step))));
   on("download", async () => {
     const state = r,
       log = events.slice(),

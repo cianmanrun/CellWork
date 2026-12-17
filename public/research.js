@@ -4,6 +4,8 @@ import {
   t,
   q,
   path,
+  site,
+  isStatic,
   main,
   btn,
   title,
@@ -39,10 +41,15 @@ const cp = t("Copy link", "复制链接"),
   gen = t("Generation", "世代"),
   living = t("Living cells", "活细胞数"),
   steps = t(" steps", " 步");
-const empty = t(
-  "The first shared run hasn’t started. Try a local run while you wait.",
-  "第一代公共实验还没开始。可以先在本地试一试。",
-);
+const empty = isStatic
+  ? t(
+      "This edition runs in your browser. The shared ledger is offline. Compare both models below.",
+      "此版本在浏览器内运行。公共账本未接入，可在下方比较两个模型。",
+    )
+  : t(
+      "The first shared run hasn’t started. Try a local run while you wait.",
+      "第一代公共实验还没开始。可以先在本地试一试。",
+    );
 export async function archive() {
   const runs = await get("/api/runs");
   main(
@@ -77,6 +84,7 @@ export async function archive() {
           copy(location.origin + "/generations/" + b.dataset.id)),
     );
   }
+  $("#filter").closest(".row").hidden = isStatic;
   $("#filter").onchange = list;
   list();
   on("compare", async () => {
@@ -199,7 +207,7 @@ export async function replay(id) {
     history.replaceState(
       null,
       "",
-      path + "?step=" + at + "&event=" + seq + location.hash,
+      site(path) + "?step=" + at + "&event=" + seq + location.hash,
     );
     if (at === end) pause();
   }
@@ -577,6 +585,7 @@ export async function verify() {
       fail();
     }
   }
+  $("#lookup").hidden = isStatic;
   $("#lookup").onsubmit = (e) => {
     e.preventDefault();
     find($("#lookup input").value.trim());
@@ -594,7 +603,7 @@ export async function verify() {
       fail();
     }
   };
-  if (q.has("id")) return find(q.get("id"));
+  if (!isStatic && q.has("id")) return find(q.get("id"));
   const runs = await get("/api/runs").catch(() => []);
   return runs.length ? find(String(runs[0].id)) : show();
 }

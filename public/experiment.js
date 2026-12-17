@@ -92,7 +92,6 @@ export async function experiment(shared, id) {
         "&event=" +
         (e?.seq || 0)
       : localLink(model, events, r.step, e?.seq || 0, pos);
-  document.body.classList.add("observatory");
   const tickMs = g?.config.tick || 65;
   const active = model.rule === "excitable-v1";
   const badge = shared ? mode : "Local experiment";
@@ -136,34 +135,37 @@ export async function experiment(shared, id) {
         `<div class="probe-line"><label>${name}</label><span><i id="bar${i}"></i></span><output id="value${i}"></output></div>`,
     )
     .join("");
-  main(`<div class="mast">
-    <h1>${detail ? "Generation " + id : "One pixel against the entire internet."}</h1>
-    <div class="mode"><span id="badge">${badge}</span>${g ? `<span>Gen. ${g.id}</span>` : ""}<span>${model.version.toUpperCase()}</span><span>160 × 96</span></div>
-   </div>
+  const front = !detail;
+  main(`${
+    front
+      ? `<article class="opening">
+     <a class="specimen" href="#experiment" aria-label="Inspect the colony">
+       <canvas width="400" height="240" id="mini" aria-hidden="true"></canvas>
+       <span id="extinct" hidden>Colony extinct · Review run</span>
+     </a>
+     <div class="intro"><h1>One pixel against the entire internet.</h1> CellWork is a neural cellular automaton. It starts with one living cell at <code>(80, 48)</code>. Each cell reads its eight neighbors and runs the same tiny network. Erase a patch and see whether the colony can grow it back.</div>
+   </article>`
+      : `<h1>${detail ? "Generation " + id : mode}</h1>`
+  }
    ${detail ? `<p class="run-date">${mode} · ${g.network} · ${dt(g.started)} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"}</p>` : ""}
-   <div class="ticker">
-    ${readout("Living cells", "live")}${readout("Survival time", "age")}${readout(active ? "Excited cells" : "Live coverage", "signal")}${readout("Injuries", "damage")}${readout("Recoveries", "recovery")}
-   </div>
-   <div class="bench">
-     <div class="left-bay">
+   <section id="experiment" tabindex="-1">
+     <div class="row"><h2>The experiment</h2><span id="badge">${badge}</span></div>
+     <p>${detail ? "Explore the recorded state. Select an event below to inspect the colony at that step." : "Choose an eraser size, select cells in the colony and confirm the cut. Watch the edges of the wound. Can the surviving cells close the gap?"}</p>
       <div class="control-bar">
         <div class="layers" role="group" aria-label="View state layer">${layers}</div>
         <div class="transport"><span id="position"></span>${!shared ? btn("pause", "", "square") + btn("step", icon("M6 5v14l10-7zM19 5v14"), "square") + btn("reset", icon("M3 10a9 9 0 1 1 2 8M3 4v6h6"), "square") : ""}</div>
       </div>
-      <figure class="scope">
-        <div class="instrument">
-          <div class="axis axis-x" aria-hidden="true">${[0, 32, 64, 96, 128, 160].map((t) => `<span>${t}</span>`).join("")}</div>
-          <div class="axis axis-y" aria-hidden="true">${[0, 24, 48, 72, 96].map((t) => `<span>${t}</span>`).join("")}</div>
-          ${grid("grid", !detail)}
-          <div class="spatial" aria-hidden="true"><span id="field-note">Combined cell state</span><span class="scale">16 px</span></div>
-        </div>
-      </figure>
+      <figure class="scope">${grid("grid", !detail)}<figcaption id="field-note">Combined cell state</figcaption></figure>
       <div class="instruments">
        ${!detail ? `<div class="toolrack"><span>Eraser</span><div class="segments">${options}</div><small>px</small></div>` : ""}
        <span id="fig"></span><div class="actions">${btn("resume-run", "Back to live", "primary")}${action}</div>
       </div>
       <div id="feedback" role="status"></div>
-     </div>
+   <div class="context"><span id="sync">${isStatic ? "Local trial · Browser only" : ""}</span><span id="receipt"></span><span>${detail ? link(local, "Run a local copy") : shared ? link(local, "Local trial") : isStatic ? link("/methods", "How the model works") : link("/shared", "Open shared experiment")}</span></div>
+   <div class="ticker">
+    ${readout("Living cells", "live")}${readout("Survival time", "age")}${readout(active ? "Excited cells" : "Live coverage", "signal")}${readout("Injuries", "damage")}${readout("Recoveries", "recovery")}
+   </div>
+   </section>
      <aside class="rail">
       <div class="probe">
        <div class="rail-title">Cell probe<code id="xy"></code></div>
@@ -178,8 +180,6 @@ export async function experiment(shared, id) {
        <dl>${stat("Architecture", active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("State", fields.length + " × uint8") + stat("Neighborhood", "Moore / 8") + stat("Cells changed", "", "changes") + stat("SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
       </div>
      </aside>
-   </div>
-   <div class="context"><span id="sync">${isStatic ? "Local trial · Browser only" : ""}</span><span id="receipt"></span><span>${detail ? link(local, "Run a local copy") : shared ? link(local, "Local trial") : isStatic ? link("/methods", "How the model works") : link("/shared", "Open shared experiment")}</span></div>
    <section class="journal">
      <div class="row"><h2>Population history</h2><div class="controls">${btn("back", "Back to live") + btn("replay", "Open replay") + btn("download", "Download run data", "text")}</div></div>
      <div class="plot">${timeline}</div>
@@ -187,23 +187,29 @@ export async function experiment(shared, id) {
      <div class="row journal-meta"><span>Selected <code id="selected"></code></span><span>Latest wound <code id="recent"></code></span><span id="outcome"></span></div>
      <div id="events"></div><div id="beforeAfter" class="pair" hidden></div>
    </section>
-   <article class="notes">
-    <div><div class="label">01 / Abstract</div>
-     <h2>How much damage can one colony survive?</h2>
-     <p>Start with a single cell. Remove a patch of tissue and watch the colony grow around the wound. A gap can close even when the remaining cells have too little energy to survive.</p>
-     <p>${active ? "Each cell stores a resource level, an excitation signal and a recovery debt. A neural network reads its neighborhood and decides how costly it is to grow and how strongly to fire. Switch layers above to inspect each channel." : "This historical model retains its strongest incoming signal. It can reach a fixed point."}</p>
-     <div class="label">02 / Counterfactual</div><h2>${question}</h2><p>${explanation}</p><p>${rule}</p>
-     ${link("/generations#assay", "Compare two injuries at step 100")}
-    </div>
-    <aside><div class="rail-title">Experiment record</div>
+   <section class="notes">
+    <h2>How it works</h2>
+    <div class="step"><span>01</span><div><h3>Growth</h3><p>${active ? "Each cell stores a resource level, an excitation signal and a recovery debt. A neural network reads its neighborhood and decides how costly it is to grow and how strongly to fire. Switch layers above to inspect each channel." : "This historical model retains its strongest incoming signal. It can reach a fixed point."}</p></div></div>
+    <div class="step"><span>02</span><div><h3>Repair</h3><p>${rule} A gap can close even when the remaining cells have too little energy to survive.</p></div></div>
+    <div class="step"><span>03</span><div><h3>${question}</h3><p>${explanation}</p></div></div>
+    ${link("/generations#assay", "Compare two injuries at step 100")}
+   </section>
+   <section>
+    <h2>Experiment record</h2>
     <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Step interval", (shared && !sandbox ? "≈ " : "") + tickMs + " ms") + stat("Seed", "(80, 48)") + stat("Grid", "160 × 96")}</dl>
-    <div class="resources">${link("/methods", "Experimental methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a record")}${link("/engine.js", "Simulation source")}</div></aside>
-   </article>`);
+    <div class="resources">${link("/methods", "Experimental methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a record")}${link("/engine.js", "Simulation source")}</div>
+   </section>`);
+  if (front) {
+    $(".opening").append($("nav"));
+    $("nav a").href = "#experiment";
+    if (location.hash === "#experiment") $("#experiment").scrollIntoView();
+  }
   on("fingerprint", () => copy(checksum, "Model hash copied"));
   if (!shared) {
     $("#step").title = $("#step").ariaLabel = "Single step";
     $("#reset").title = $("#reset").ariaLabel = "Reset to seed";
   }
+  const miniature = $("#mini")?.getContext("2d");
   const canvas = $("#grid"),
     feedback = (s) => {
       clearTimeout(feedback.timer);
@@ -215,20 +221,21 @@ export async function experiment(shared, id) {
     active,
     () => view,
     (step) => {
+      $("#experiment").scrollIntoView();
       $("#timeline").value = step;
       $("#timeline").dispatchEvent(new Event("input"));
     },
     preview,
   );
   function preview() {
-    render(
-      canvas,
-      view.s,
-      rect || canvas.hover,
-      null,
-      tools.layer(),
-      tools.probe,
-    );
+    render(canvas, view.s, rect || canvas.hover, null, tools.layer(), () => {
+      tools.probe();
+      if (miniature) {
+        miniature.clearRect(0, 0, 400, 240);
+        miniature.drawImage(canvas, 0, 0, 400, 240);
+        $("#extinct").hidden = !!view.live;
+      }
+    });
     const n = rect ? indices(rect).filter((i) => view.s[i]).length : 0;
     set("selected", detail ? "Read only" : fmt(n) + " cells");
 
@@ -297,14 +304,6 @@ export async function experiment(shared, id) {
       $("#step").disabled = at !== null || !r.live;
     }
     set("bounds", "0 — " + stepText(r.step));
-    document.body.classList.toggle(
-      "halt",
-      !view.live ||
-        at !== null ||
-        (!shared && paused) ||
-        !connected ||
-        g?.stop != null,
-    );
     set("live", fmt(view.live));
     set("position", stepText(view.step));
     const seconds = (view.step * tickMs) / 1000;

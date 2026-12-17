@@ -11,7 +11,7 @@ def go(p,path):
     p.wait_for_selector('h1')
     p.wait_for_timeout(220)
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),(p.url,p.viewport_size)
-    assert p.evaluate('getComputedStyle(document.documentElement).backgroundColor')=='rgb(7, 8, 9)'
+    assert p.evaluate('getComputedStyle(document.documentElement).backgroundColor')=='rgb(0, 0, 0)'
     assert not p.locator('#retry').count(),(path,p.inner_text('main')[:150])
 def shot(p,name):
     p.evaluate('scrollTo(0,0)')
@@ -27,6 +27,9 @@ def run(pw,kind):
     p.wait_for_timeout(5100)
     assert int(p.inner_text('#live').replace(',',''))>1000
     p.click('#pause')
+    expect(p.locator('.opening #mini')).to_be_visible()
+    assert p.locator('.wrap').bounding_box()['width']==620
+    assert p.locator('#mini').evaluate('(c)=>c.getContext("2d").getImageData(0,0,400,240).data.some(v=>v)')
     current=p.inner_text('#position')
     for i in [2,3,4,1]:
         tab=p.locator('.layers button').nth(i-1)
@@ -77,6 +80,7 @@ def run(pw,kind):
     p.click('#reset');p.focus('#grid');p.keyboard.press('Enter');p.keyboard.press('Enter')
     expect(p.locator('#live')).to_have_text('0')
     p.wait_for_timeout(500);assert p.inner_text('#live')=='0'
+    expect(p.locator('#extinct')).to_be_visible()
     p.click('#reset');p.click('#step');expect(p.locator('#position')).to_have_text('Step 1')
     p.click('#grid');p.click('#clear');assert p.is_hidden('#clear')
     go(p,'/methods')
@@ -129,8 +133,10 @@ def run(pw,kind):
         assert mob.is_enabled('#erase')
         mob.wait_for_timeout(4400)
         shot(mob,kind+'-mobile-'+str(width))
-        mob.tap('#menu');assert mob.is_visible('nav')
-        mob.tap('#menu');assert mob.is_hidden('nav')
+        mob.tap('.specimen')
+        expect(mob.locator('#grid')).to_be_in_viewport()
+        mob.tap('nav a:nth-child(3)')
+        expect(mob.locator('h1')).to_have_text('Methods')
         mob.evaluate("localStorage.setItem('language','zh')")
         for route in ['/','/methods','/verify','/generations','/shared','/privacy','/missing','/generations/1/replay?event=1&step='+str(data['step'])]:
             go(mob,route)

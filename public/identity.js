@@ -36,8 +36,14 @@ export function identity() {
   );
   const x = document.createElement("div");
   x.id = "xlink";
-  social.append(privacy, x, gh);
-  footer.replaceChildren(ca, social);
+  gh.classList.add("repo");
+  social.append(x, gh);
+  $("header .wrap").append(ca, social);
+  const home = document.createElement("a");
+  home.href = site("/");
+  home.className = "home";
+  home.append(icon("CellWork", ""), "CellWork");
+  footer.replaceChildren(home, privacy);
   function paint(data) {
     const fingerprint = JSON.stringify(data);
     if (previous === fingerprint) return;
@@ -47,7 +53,7 @@ export function identity() {
     const addr = document.createElement(data.ca ? "button" : "code");
     addr.textContent = data.ca || (data.error ? "Unavailable" : "TBA");
     if (data.ca) {
-      addr.title = "Copy contract address";
+      addr.title = "Copy contract address · " + data.ca;
       addr.onclick = async () => {
         try {
           await navigator.clipboard.writeText(data.ca);

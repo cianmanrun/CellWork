@@ -113,7 +113,6 @@ button.primary:hover:not(:disabled) {
 header,
 .brand,
 nav,
-.langs,
 .controls,
 .actions,
 .row,
@@ -177,24 +176,10 @@ nav a.current:before {
   left: -13px;
   top: calc(50% - 2px);
 }
-.langs {
-  margin-left: auto;
-  gap: 9px;
-  font: 12px var(--mono);
-  color: var(--sub);
-}
-.langs a {
-  padding: 12px 2px;
-}
-.langs span {
-  color: #505050;
-}
-.langs .current {
-  color: white;
-}
 .repo {
-  border-left: 1px solid var(--line);
-  padding-left: 25px;
+  margin-left: auto;
+  padding: 10px;
+  margin-right: -10px;
   display: flex;
 }
 .repo img,
@@ -321,15 +306,6 @@ dd,
 }
 .statement h1 span {
   color: var(--accent);
-}
-html:lang(zh-CN) .statement p {
-  text-wrap: balance;
-}
-html:lang(zh-CN) .statement h1 {
-  font-size: clamp(40px, 4.4vw, 68px);
-  line-height: 1.2;
-  letter-spacing: -0.04em;
-  font-weight: 550;
 }
 .statement p {
   margin: clamp(18px, 3vh, 30px) 0 0;
@@ -797,18 +773,13 @@ span.social {
     height: 30px;
   }
   nav,
-  .langs .current,
-  .langs span,
   .desktop {
     display: none;
   }
   .repo {
-    padding: 0;
-    border: none;
+    padding: 10px;
+    margin-right: -10px;
     order: 2;
-  }
-  .langs {
-    order: 1;
   }
   #menu,
   .mobile {
@@ -857,12 +828,6 @@ span.social {
   }
   .statement h1 br:last-of-type {
     display: none;
-  }
-  html:lang(zh-CN) .statement h1 br {
-    display: inline;
-  }
-  html:lang(zh-CN) .statement h1 {
-    max-width: 100%;
   }
   .statement h1 {
     max-width: 13ch;
@@ -1028,8 +993,5 @@ span.social {
   .square {
     width: 44px;
     min-height: 44px;
-  }
-  html:lang(zh-CN) .statement h1 {
-    font-size: 10vw;
   }
 }

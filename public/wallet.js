@@ -1,4 +1,4 @@
-import { get, t, btn, stat, esc, on, $, notice } from "./ui.js";
+import { get, btn, stat, esc, on, $, notice } from "./ui.js";
 import { message, verifySigned } from "./wire.js";
 const wallets = new Set();
 const api = {
@@ -19,7 +19,7 @@ function choose(label, html, choices) {
       html +
       '<div class="controls">' +
       choices.map((s, i) => btn("choice" + i, esc(s))).join("") +
-      btn("cancelTx", t("Cancel", "取消"), "text") +
+      btn("cancelTx", "Cancel", "text") +
       "</div>";
     document.body.append(d);
     choices.forEach((_, i) => on("choice" + i, () => d.close(String(i))));
@@ -56,28 +56,18 @@ export async function receipt(feedback) {
       (r.status === "unknown" && r.height > height)
     ) {
       localStorage.removeItem(key);
-      feedback(
-        t(
-          "Failed or expired. Review the selection again.",
-          "交易失败或过期。请重新核对选区。",
-        ),
-      );
+      feedback("Failed or expired. Review the selection again.");
       return false;
     }
     if (r.status === "finalized") {
       localStorage.removeItem(key);
-      feedback(
-        t(
-          "Finalized. Waiting for the indexed stroke.",
-          "已最终确认，等待索引生效。",
-        ),
-      );
+      feedback("Finalized. Waiting for the indexed stroke.");
       return true;
     }
     feedback(
       (r.status === "confirmed"
-        ? t("Confirmed", "已确认")
-        : t("Checking original transaction", "正在查询原交易")) +
+        ? "Confirmed"
+        : "Checking original transaction") +
         " · " +
         sig.slice(0, 10) +
         "…",
@@ -85,10 +75,7 @@ export async function receipt(feedback) {
     await new Promise((f) => setTimeout(f, 1200));
   }
   feedback(
-    t(
-      "Still pending. Review again to check this signature. Do not resubmit.",
-      "仍在确认。再次核对会查询原签名，请勿重发。",
-    ),
+    "Still pending. Review again to check this signature. Do not resubmit.",
   );
   return false;
 }
@@ -103,22 +90,17 @@ export async function wallet(g, p, feedback) {
       w.features["solana:signTransaction"],
   );
   if (!options.length) {
-    feedback(
-      t(
-        "No compatible Solana Wallet Standard wallet on this network.",
-        "此网络没有可用的 Solana 标准钱包。",
-      ),
-    );
+    feedback("No compatible Solana Wallet Standard wallet on this network.");
     return false;
   }
   const i = await choose(
-    t("Connect a wallet", "连接钱包"),
+    "Connect a wallet",
     "<p>" + chain + "</p>",
     options.map((w) => w.name),
   );
   if (i < 0) return false;
   const w = options[i];
-  feedback(t("Checking account…", "正在核对账户…"));
+  feedback("Checking account…");
   try {
     const { accounts } = await bounded(
       w.features["standard:connect"].connect(),
@@ -128,25 +110,19 @@ export async function wallet(g, p, feedback) {
     p.actor = account.address;
     const quote = await get("/api/quote", p);
     const ok = await choose(
-      t("Review transaction", "核对交易"),
+      "Review transaction",
       "<dl>" +
-        stat(t("Account", "账户"), esc(p.actor)) +
-        stat(t("Network", "网络"), chain) +
-        stat(t("Program", "程序"), esc(g.config.program)) +
-        stat(t("Generation", "世代"), g.id) +
-        stat(
-          t("Region", "选区"),
-          p.x + ", " + p.y + " · " + p.size + " × " + p.size,
-        ) +
-        stat(t("Preview · living cells", "预览 · 活细胞"), p.preview) +
-        stat(t("Fee", "手续费"), quote.fee + " lamports") +
+        stat("Account", esc(p.actor)) +
+        stat("Network", chain) +
+        stat("Program", esc(g.config.program)) +
+        stat("Generation", g.id) +
+        stat("Region", p.x + ", " + p.y + " · " + p.size + " × " + p.size) +
+        stat("Preview · living cells", p.preview) +
+        stat("Fee", quote.fee + " lamports") +
         "</dl><p>" +
-        t(
-          "One erase instruction. The number of affected cells can change before finalization. Network fees may apply on failure.",
-          "一条擦除指令。最终生效时受影响数量可能变化。失败交易也可能产生手续费。",
-        ) +
+        "One erase instruction. The number of affected cells can change before finalization. Network fees may apply on failure." +
         "</p>",
-      [t("Sign and submit", "签名并提交")],
+      ["Sign and submit"],
     );
     if (ok < 0) return false;
     const fresh = await get("/api/quote", p);
@@ -183,16 +159,10 @@ export async function wallet(g, p, feedback) {
   } catch (e) {
     feedback(
       localStorage.getItem(key)
-        ? t(
-            "Status unknown. Check the original transaction before retrying.",
-            "状态未知，请先核对原交易。",
-          )
+        ? "Status unknown. Check the original transaction before retrying."
         : e.message === "expired"
-          ? t("Selection expired. Select again.", "选区已过期，请重新选择。")
-          : t(
-              "Signing canceled, timed out or account changed. Nothing was sent.",
-              "签名取消、超时或账户变更。未提交交易。",
-            ),
+          ? "Selection expired. Select again."
+          : "Signing canceled, timed out or account changed. Nothing was sent.",
     );
     return false;
   }

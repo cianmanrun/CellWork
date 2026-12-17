@@ -114,11 +114,13 @@ def run(pw,kind):
         mob.wait_for_timeout(4400)
         shot(mob,kind+'-mobile-'+str(width))
         mob.tap('#menu');assert mob.is_visible('nav')
-        mob.tap('#menu');mob.tap('.langs a:last-child')
-        mob.wait_for_selector('html[lang=zh-CN] h1')
+        mob.tap('#menu');assert mob.is_hidden('nav')
+        mob.evaluate("localStorage.setItem('language','zh')")
         for route in ['/','/methods','/verify','/generations','/shared','/privacy','/missing','/generations/1/replay?event=1&step='+str(data['step'])]:
             go(mob,route)
-            assert mob.locator('html').get_attribute('lang')=='zh-CN'
+            assert mob.locator('html').get_attribute('lang')=='en'
+            assert not mob.locator('.langs').count()
+            assert not mob.locator('body').evaluate(r'(el)=>/\p{Script=Han}/u.test(el.innerText)')
         mob.click('#switch');mob.close()
     assert not errors,errors
     print(kind,'browser PASS',flush=True)

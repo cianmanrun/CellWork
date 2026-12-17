@@ -33,8 +33,6 @@ export const q = new URLSearchParams(location.search),
         q.get("run") +
         (pathname === "/replay" ? "/replay" : "")
       : pathname;
-export const zh = localStorage.getItem("language") === "zh",
-  t = (en, cn) => (zh ? cn : en);
 export const fmt = (v) => Number(v).toLocaleString("en-US"),
   dt = (v) => new Date(v).toISOString().slice(0, 19).replace("T", " ") + " UTC";
 export const esc = (s) =>
@@ -49,7 +47,7 @@ export const title = (h, p = "") =>
   "<h1>" + h + '</h1><p class="lead">' + p + "</p>";
 export const cap = (n, txt, meta) =>
   '<figcaption class="caption"><span><i>' +
-  t("Fig. ", "图 ") +
+  "Fig. " +
   n +
   "</i>" +
   txt +
@@ -64,7 +62,7 @@ export const grid = (id, interactive = false) =>
     ? 'class="interactive" tabindex="0" role="application"'
     : 'role="img"') +
   ' aria-label="' +
-  t("Colony grid", "细胞网格") +
+  "Colony grid" +
   '"></canvas>';
 export const main = (html) => {
   $("main").innerHTML = html;
@@ -84,9 +82,9 @@ export function notice(msg) {
 export async function copy(url = location.href) {
   try {
     await navigator.clipboard.writeText(url);
-    notice(t("Link copied", "链接已复制"));
+    notice("Link copied");
   } catch {
-    prompt(t("Copy link", "复制链接"), url);
+    prompt("Copy link", url);
   }
 }
 export function save(filename, data) {
@@ -262,42 +260,32 @@ export function chart(r, events, at) {
 }
 export const timeline =
   '<canvas width="1200" height="225" id="chart" aria-label="' +
-  t(
-    "Living cells by step. Orange lines mark strokes.",
-    "活细胞数量随步数变化。橙线标记擦除。",
-  ) +
+  "Living cells by step. Orange lines mark strokes." +
   '"></canvas><input id="timeline" type="range" min="0" aria-label="' +
-  t("Simulation step", "模拟步") +
+  "Simulation step" +
   '">';
-export const stepText = (n) => t("Step ", "第 ") + fmt(n) + t("", " 步");
+export const stepText = (n) => "Step " + fmt(n) + "";
 export const modelText = (m) => m.toUpperCase();
 export function error(e) {
   console.warn(e.message);
   main(
     title(
-      t("The experiment is paused", "实验已暂停"),
+      "The experiment is paused",
       e.message === "hash"
-        ? t("Model integrity check failed.", "模型完整性检查失败。")
-        : t(
-            "The record, model or connection is unavailable. No missing steps were invented.",
-            "无法获取记录、模型或连接。缺失的步骤不会被填补。",
-          ),
+        ? "Model integrity check failed."
+        : "The record, model or connection is unavailable. No missing steps were invented.",
     ) +
-      btn("retry", t("Retry", "重试")) +
+      btn("retry", "Retry") +
       " " +
-      link("/", t("Experiment", "实验")),
+      link("/", "Experiment"),
   );
   on("retry", () => location.reload());
 }
-export const rule = t(
-  "A stroke recovers when at least 90% of the cells it removed are occupied for three consecutive steps.",
-  "被擦掉的位置至少有 90% 连续三步重新存活，才算恢复。",
-);
-export const question = t("What did this stroke change?", "这一笔改变了什么？");
-export const explanation = t(
-  "Replay the same run twice. Keep every event in the first replay. In the second, skip just the stroke you selected. Compare the two colonies at the same step.",
-  "把同一场实验放两遍。第一遍保留所有操作，第二遍只跳过你选中的这一笔。停在同一步，看看两群细胞差在哪里。",
-);
+export const rule =
+  "A stroke recovers when at least 90% of the cells it removed are occupied for three consecutive steps.";
+export const question = "What did this stroke change?";
+export const explanation =
+  "Replay the same run twice. Keep every event in the first replay. In the second, skip just the stroke you selected. Compare the two colonies at the same step.";
 export function localLink(model, events, end, seq, step) {
   return (
     "/replay?step=" +

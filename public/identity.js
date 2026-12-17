@@ -1,4 +1,4 @@
-import { $, t, get, notice, site, isStatic } from "./ui.js";
+import { $, get, notice, site, isStatic } from "./ui.js";
 let previous;
 const icon = (name, title) => {
   const img = document.createElement("img");
@@ -28,7 +28,7 @@ export function identity() {
   social.className = "socials";
   const privacy = document.createElement("a");
   privacy.href = site("/privacy");
-  privacy.textContent = t("Privacy", "隐私");
+  privacy.textContent = "Privacy";
   const gh = target(
     "https://github.com/cianmanrun/CellWork",
     "GitHub",
@@ -45,14 +45,13 @@ export function identity() {
     const label = document.createElement("span");
     label.textContent = "CA";
     const addr = document.createElement(data.ca ? "button" : "code");
-    addr.textContent =
-      data.ca || (data.error ? t("Unavailable", "暂时不可用") : "TBA");
+    addr.textContent = data.ca || (data.error ? "Unavailable" : "TBA");
     if (data.ca) {
-      addr.title = t("Copy contract address", "复制合约地址");
+      addr.title = "Copy contract address";
       addr.onclick = async () => {
         try {
           await navigator.clipboard.writeText(data.ca);
-          notice(t("Address copied", "地址已复制"));
+          notice("Address copied");
         } catch {
           prompt(addr.title, data.ca);
         }
@@ -60,11 +59,7 @@ export function identity() {
     }
     ca.replaceChildren(label, addr);
     x.replaceChildren(
-      target(
-        data.x,
-        data.x ? "X" : t("X · Address not set", "X · 暂未设置地址"),
-        "x",
-      ),
+      target(data.x, data.x ? "X" : "X · Address not set", "x"),
     );
   }
   paint({});

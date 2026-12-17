@@ -2,9 +2,7 @@
 
 **One pixel against the entire internet.**
 
-一个像素，对抗整个互联网。
-
-A living, editable 160 × 96 neural cellular automaton. Grow a colony from one cell, cut a hole in it, then replay the record with exactly one stroke omitted. The reference simulator runs locally without a wallet. Language controls switch between English and simplified Chinese.
+A living, editable 160 × 96 neural cellular automaton. Grow a colony from one cell, cut a hole in it, then replay the record with exactly one stroke omitted. The reference simulator runs locally without a wallet.
 
 ## CW3 · excitable tissue
 
@@ -45,9 +43,5 @@ To start a **shared local sandbox**, stop the server, run `node tools/admin.js o
 - [Source and model provenance](docs/model.md)
 
 `npm run train` deterministically regenerates the three reference models. Do this in a separate research checkout, never over a live archive. `node tools/benchmark.js` measures 1,000 steps with 50 cuts. The official brand files are supplied unchanged. No third-party weights are required.
-
-## 中文快速使用
-
-使用 Node 24.14 或更新版本，依次执行 `npm ci`、`npm run build` 和 `npm start`。访问 http://127.0.0.1:4173/ ，右上角可切换中文。先等待生长，再选择区域并确认擦除。下方记录可打开双画面对照。下载运行文件后，进入「核验」导入并复算。公共测试沙盒需要先停服，在空数据库执行一次 `node tools/admin.js open cw3`，重启后打开 /shared。链上部署和真实交易需要额外配置和授权。
 
 This experiment is independent of the authors of [Growing Neural Cellular Automata](https://distill.pub/2020/growing-ca/). See also this [separate demonstration](https://davidpreichert.github.io/neural-ca/demo.html). Neither is bundled or endorsed.

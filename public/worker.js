@@ -29,9 +29,7 @@ onmessage = async ({ data: p }) => {
       if (cache.size >= 8) cache.delete(cache.keys().next().value);
       cache.set(key, entry);
     }
-    const r = entry.run.advance(events, step, skip);
-    entry.prefix = JSON.stringify(events.slice(0, entry.run.cursor));
-    const result = {
+    const sample = (r) => ({
       ...r,
       s: r.s.slice(),
       hits: r.hits.map(({ cells, seq, end, step }) => ({
@@ -41,7 +39,17 @@ onmessage = async ({ data: p }) => {
         removed: cells.length,
         filled: cells.filter((i) => r.s[i]).length,
       })),
-    };
+    });
+    // Keep short gaps between polls as actual model steps, never tween pixels.
+    const frames = [];
+    if (p.fast && model.shape && !p.snapshot && step - entry.run.c.step <= 7) {
+      for (let i = entry.run.c.step + 1; i < step && entry.run.c.live; i++) {
+        frames.push(sample(entry.run.advance(events, i, skip)));
+      }
+    }
+    const r = entry.run.advance(events, step, skip);
+    entry.prefix = JSON.stringify(events.slice(0, entry.run.cursor));
+    const result = { ...sample(r), frames };
     if (p.verify) {
       result.digest = await digest(model, events, r.step, result.s);
       result.stateHash = await hash(result.s);

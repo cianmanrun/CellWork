@@ -1530,3 +1530,47 @@ dialog::backdrop {
     gap: 16px;
   }
 }
+
+.intro .origin-link {
+  font: 12px/1.65 var(--mono);
+  margin-top: 14px;
+  margin-bottom: 0;
+}
+.origin-link a,
+#wound-replay {
+  color: #aaa;
+  text-decoration-color: #4c4c4c;
+}
+.origin-link a:hover,
+#wound-replay:hover {
+  color: var(--accent);
+}
+#wound-replay {
+  display: block;
+  width: fit-content;
+  font: 11px/1.6 var(--mono);
+  margin-top: 4px;
+}
+#origin,
+#inherit {
+  scroll-margin-top: 72px;
+}
+@media (max-width: 650px) {
+  #wound {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .lenses {
+    gap: 4px;
+  }
+  .lenses figure {
+    min-width: 0;
+  }
+  .diagnosis,
+  .diagnosis small,
+  .lenses figcaption,
+  #regrowth {
+    font-size: 11px;
+  }
+}

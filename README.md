@@ -10,7 +10,7 @@ A cell holds resource, excitation and refractory debt. A learned local function 
 
 ## GitHub Pages
 
-[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, three models, Methods and imported run verification work on this static host. Shared records, wallet submission and server-managed identity updates require the Node service. The Pages footer uses public/links.json at build time. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
+[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, four models, Methods and imported run verification work on this static host. The hosted build uses PUBLIC_API_ORIGIN for shared records and project identity. Without that setting Pages uses public/links.json and local runs only. The standalone chain service is separate. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
 
 ## Run
 
@@ -33,7 +33,7 @@ To start a **shared local sandbox**, stop the server, run `node tools/admin.js o
 1. Wait for growth, choose 16 × 16, select the center and confirm. On touch screens choose a tool before dragging. With keyboard focus on the grid use arrows, Enter and Escape. Use Reset to return to a paused seed.
 2. The record under the figure tracks population, recovery and the most recent cut. Open **Replay this stroke** and use the shared timeline or Difference map. The link includes the local cut sequence in a fragment or the shared generation and event ID.
 3. Download the run. Open /verify, load the file and recompute. Alternatively run `npm run verify -- path/to/run.json` in a clean checkout. Editing a coordinate without updating the digest must fail. This proves reproducibility against a given record. Chain provenance requires independent sources.
-4. Open /generations to compare CW1, CW2 and CW3 against the same held-out cut. The /methods microscope is a separate colony.
+4. Open /generations to compare CW1 through CW4 against the same held-out cut. The /methods microscope is a separate colony.
 
 ## Research and operation
 
@@ -42,6 +42,6 @@ To start a **shared local sandbox**, stop the server, run `node tools/admin.js o
 - [Acceptance tests and limitations](docs/validation.md)
 - [Source and model provenance](docs/model.md)
 
-`npm run train` deterministically regenerates the three reference models. Do this in a separate research checkout, never over a live archive. `node tools/benchmark.js` measures 1,000 steps with 50 cuts. The official brand files are supplied unchanged. No third-party weights are required.
+`npm run train` deterministically regenerates the four reference models. Do this in a separate research checkout, never over a live archive. `node tools/benchmark.js` measures 1,000 steps with 50 cuts. The official brand files are supplied unchanged. No third-party weights are required.
 
 This experiment is independent of the authors of [Growing Neural Cellular Automata](https://distill.pub/2020/growing-ca/). See also this [separate demonstration](https://davidpreichert.github.io/neural-ca/demo.html). Neither is bundled or endorsed.

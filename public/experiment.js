@@ -35,7 +35,12 @@ export async function experiment(shared, id) {
   let runs = [],
     offline = false;
   try {
-    runs = await get("/api/runs");
+    if (
+      !q.has("local") ||
+      shared ||
+      !document.documentElement.hasAttribute("data-pages")
+    )
+      runs = await get("/api/runs");
   } catch {
     offline = true;
   }
@@ -47,7 +52,7 @@ export async function experiment(shared, id) {
     (runs[0].network === "community" || runs[0].stop === null)
   )
     shared = true;
-  if (offline && !q.has("local")) shared = true;
+  if (offline && (!q.has("local") || id)) shared = true;
   if (shared && !runs.length)
     return main(
       title(
@@ -156,7 +161,8 @@ export async function experiment(shared, id) {
     : `<h1>One pixel against <br>the entire internet.</h1>
       <p class="mission">${purpose}</p>
       <p>A single cell grows into ${subject}. Erase a piece and the surviving cells try to grow it back. What if someone else takes another bite before it heals?</p>
-      <p class="challenge">${community ? "One shared heart. " : ""}How long can it survive?</p>`;
+      <p class="challenge">${community ? "One shared heart. " : ""}How long can it survive?</p>
+      <p class="origin-link"><a href="#origin">Where the experiment began</a> · <a href="#inherit">After death</a></p>`;
   const playground = `<div class="playground" id="experiment" tabindex="-1">
       <div class="control-bar">
         <span id="badge">${badge}</span>
@@ -172,9 +178,9 @@ export async function experiment(shared, id) {
       <div class="instruction"><span id="fig"></span><span id="feedback" role="status"></span></div>
       <div id="wound" hidden>
         <div class="lenses">${["Before", "Erased", "Now"].map((label, i) => `<figure><canvas width="260" height="260" id="lens${i}" aria-label="${label}"></canvas><figcaption>${label}</figcaption></figure>`).join("")}</div>
-        <div class="diagnosis"><output id="regrowth"></output><div id="condition"></div><small id="population"></small></div>
+        <div class="diagnosis"><output id="regrowth"></output><div id="condition"></div><small id="population"></small><a id="wound-replay">Replay this cut</a></div>
       </div>
-      <div class="context"><span id="sync"></span><span id="receipt"></span>${detail || shared ? link(local, "Run a local copy") : !isStatic && runs.length ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
+      <div class="context"><span id="sync"></span><span id="receipt"></span>${detail || shared ? link(local, "Run a local copy") : !isStatic && (runs.length || q.has("local")) ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
    </div>`;
   main(`<article class="opening">
       <div class="intro">${stage}</div>
@@ -184,7 +190,7 @@ export async function experiment(shared, id) {
       ${readout("Time alive", "age")}${readout("Living cells", "live")}${readout("Cuts", "damage")}${readout("Healed cuts", "recovery")}
       <div class="result"><small>Last cut</small><output id="recent"></output><span id="outcome"></span></div>
     </div>
-    <section class="story">
+    <section class="story" id="origin">
       <div><h2>It started with a single cell.</h2>
         <p>In 2020, researchers at Google and Tufts University taught a tiny neural network to grow a picture from one cell. During training, they punched holes in the picture. The surviving cells learned to fill them in.</p>
         <p>They called it a <strong>neural cellular automaton</strong>. Each cell sees just eight neighbors. Together, they can rebuild a shape none of them can see.</p>
@@ -199,7 +205,7 @@ export async function experiment(shared, id) {
         </dl>
       </div>
     </section>
-    <section class="inherit">
+    <section class="inherit" id="inherit">
       <div><small>THE NEXT GENERATION</small><h2>If we killed it yesterday, would the same trick work today?</h2></div>
       <div><p>When the last cell dies, that generation ends. Rewind a few seconds. Did the final cut kill it, or was it already too late?</p>
       <p>We can train the next model on the damaged cells just before they died. Then we can replay the same cuts on both generations, in the same order, and test new cuts neither has seen.</p>
@@ -237,11 +243,13 @@ export async function experiment(shared, id) {
     <section class="record">
       <div class="row"><h2>Experiment record</h2>${link("/" + model.version + ".json", "Model JSON")}</div>
       <div class="pair">
-        <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
-        <dl>${stat("Network layers", model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", fields.length + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
+        <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox && !community ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
+        <dl>${stat("Network layers", model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", (model.shape ? 5 : fields.length) + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
       </div>
       <div class="resources">${link("/methods", "Read the methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
     </section>`);
+  if (["#origin", "#inherit"].includes(location.hash))
+    $(location.hash)?.scrollIntoView();
   if (location.hash === "#experiment")
     $("#experiment").scrollIntoView({ block: "center" });
   on("fingerprint", () => copy(checksum, "Model hash copied"));
@@ -380,7 +388,7 @@ export async function experiment(shared, id) {
       if (!view.live)
         set(
           "fig",
-          "This generation ended. The next run opens one minute after death.",
+          "This generation ended. A new heart starts after a minute with the same weights.",
         );
       else if (!connected)
         set(
@@ -445,7 +453,7 @@ export async function experiment(shared, id) {
                 ? "Disconnected"
                 : badge,
     );
-    tools.update(r, events);
+    tools.update(at === null ? view : r, events);
     $("#resume-run").hidden = at === null;
 
     if (!shared) {
@@ -469,7 +477,7 @@ export async function experiment(shared, id) {
             "d " +
             Math.floor((seconds / 3600) % 24) +
             "h";
-    set("age", (shared && !sandbox ? "≈" : "") + duration);
+    set("age", (shared && !sandbox && !community ? "≈" : "") + duration);
     set("damage", view.hits.length);
     set("recovery", view.recovered);
     const h = view.hits.at(-1);
@@ -581,6 +589,7 @@ export async function experiment(shared, id) {
           render($("#before"), a.s);
           render($("#after"), b.s);
           focusCut = { ...cut, beforeCount: a.live };
+          $("#wound-replay").href = site(url(cut, cut.step));
           lens(0, $("#before"), cut);
           lens(1, $("#after"), cut);
           preview();
@@ -822,7 +831,36 @@ export async function experiment(shared, id) {
       events = g.events;
       connected = g.synced;
       if (connected) last = Date.now();
-      if (at === null) view = r;
+      if (at === null) {
+        view = r;
+        if (
+          community &&
+          connected &&
+          r.live &&
+          !paused &&
+          next.frames?.length
+        ) {
+          const frames = next.frames.filter(
+            (frame) => frame.step >= (events.at(-1)?.step || 0),
+          );
+          if (frames.length) {
+            view = frames.shift();
+            frames.push(r);
+            const interval = Math.min(tickMs, 1200 / frames.length);
+            frames.forEach((frame, i) =>
+              setTimeout(
+                () => {
+                  if (r === next && at === null && !sending && connected) {
+                    view = frame;
+                    paint();
+                  }
+                },
+                (i + 1) * interval,
+              ),
+            );
+          }
+        }
+      }
       if (changed) {
         list();
         if (rect) {

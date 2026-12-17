@@ -27,7 +27,7 @@ def check(root):
         p.click('#grow')
         p.click('nav a:nth-child(4)')
         expect(p.locator('#lookup')).to_be_hidden()
-        expect(p.locator('#evidence')).to_contain_text('CW4')
+        expect(p.locator('#evidence')).to_contain_text('CW3')
         p.click('footer a[href$="/privacy/"]')
         expect(p.locator('h1')).to_have_text('Privacy')
         p.click('.brand')

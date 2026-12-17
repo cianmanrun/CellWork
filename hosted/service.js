@@ -6,10 +6,15 @@ import {
   digest,
   validate,
 } from "./runtime/engine.js";
-import model from "./runtime/cw4.json" with { type: "json" };
+import current from "./runtime/cw3.json" with { type: "json" };
+import archived from "./runtime/cw4.json" with { type: "json" };
 import { init } from "./schema.js";
 import postgres from "postgres";
-const sha = await hash(JSON.stringify(model));
+const currentSha = await hash(JSON.stringify(current));
+const registry = new Map([
+  [currentSha, current],
+  [await hash(JSON.stringify(archived)), archived],
+]);
 const db = postgres(process.env.POSTGRES_URL, {
   prepare: false,
   max: 3,
@@ -46,7 +51,7 @@ function snapshot(a, r) {
   };
 }
 export async function processRun({ route, id, resume, from, cut, client }) {
-  ready ??= init(db, sha).catch((e) => {
+  ready ??= init(db, currentSha).catch((e) => {
     ready = null;
     throw e;
   });
@@ -57,7 +62,9 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       ? await tx`select * from cellwork.runs where id=${id} for update`
       : await tx`select * from cellwork.runs order by id desc limit 1 for update`;
     if (!row) return issue(404, "Generation not found");
-    if (row.sha !== sha) throw Error("Model mismatch");
+    const sha = row.sha,
+      model = registry.get(sha);
+    if (!model) throw Error("Model mismatch");
     const [{ ms }] =
       await tx`select floor(extract(epoch from clock_timestamp())*1000)::bigint ms`;
     const now = Number(ms),
@@ -91,6 +98,7 @@ export async function processRun({ route, id, resume, from, cut, client }) {
           ? { data: existing }
           : issue(409, "Duplicate ID");
       if (
+        row.stop !== null ||
         !synced ||
         !r.live ||
         r.step < open ||
@@ -117,7 +125,10 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       events.push(e);
       r = a.advance(events, r.step);
     }
-    const stop = r.live ? null : r.step;
+    // A change of model seals a living trial, never reporting a false extinction.
+    // The latest-row lock covers both the final checkpoint and the next seed.
+    const replacing = route === "runs" && !id && sha !== currentSha && synced;
+    const stop = row.stop !== null || replacing || !r.live ? r.step : null;
     const meta = {
       id: row.id,
       model: model.version,
@@ -131,14 +142,14 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       recovered: r.recovered,
       count: events.length,
       stop,
-      reason: stop === null ? null : "extinct",
+      reason: stop === null ? null : r.live ? "closed" : "extinct",
       synced,
       last: now,
     };
     if (
       cut ||
       r.step - t0 >= 60 ||
-      (!r.live && row.stop === null) ||
+      (stop !== null && row.stop === null) ||
       !row.checkpoint
     ) {
       const raw = JSON.stringify(snapshot(a, r));
@@ -150,12 +161,17 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       const old =
         await tx`select summary from cellwork.runs where id<${row.id} order by id desc`;
       const list = [meta, ...old.map((r) => r.summary)];
-      if (stop !== null && now >= started + stop * tick + 60000) {
+      if (
+        replacing ||
+        (stop !== null && now >= started + stop * tick + 60000)
+      ) {
         const next = row.id + 1;
-        await tx`insert into cellwork.runs(id,sha,started) values (${next},${sha},${now}) on conflict do nothing`;
+        await tx`insert into cellwork.runs(id,sha,started) values (${next},${currentSha},${now}) on conflict do nothing`;
         list.unshift({
           ...meta,
           id: next,
+          model: current.version,
+          sha: currentSha,
           stop: null,
           reason: null,
           started: now,

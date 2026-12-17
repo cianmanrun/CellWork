@@ -71,7 +71,7 @@ export async function archive() {
       `<div class="row"><label for="filter">Shared records</label><select id="filter"><option>All runs</option><option>Active</option><option>Ended</option></select></div>
  <div id="records"></div>${assay()}<section><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW3 learned from examples of injured CW2 colonies. Does it heal faster? Check how many cells survive and how long each cut takes to close.</p>
  <div class="controls"><select id="sample" aria-label="Damage series"><option>A new cut</option><option>Cuts used in training</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
- <select id="left" aria-label="A">${options(1)}</select><select id="right" aria-label="B">${options(0)}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
+ <select id="left" aria-label="A">${options(choices.indexOf("cw2"))}</select><select id="right" aria-label="B">${options(choices.indexOf("cw3"))}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
   );
   function list() {
     const f = $("#filter").selectedIndex;
@@ -290,7 +290,7 @@ export async function methods() {
         "Press <strong>Run 32 steps</strong> to grow a colony. Select a cell to see how much energy it and its eight neighbors have. A zero is an empty spot. Punch a hole, then advance a step at a time to watch the edge change. This idea of learning from nearby cells comes from " +
           paper +
           ".",
-        `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "CW4")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
+        `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "CW3")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
       ) +
       text(
         "damage",
@@ -318,7 +318,7 @@ export async function methods() {
       text(
         "training",
         "Can the next model survive the same damage?",
-        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>CW1 learned its output layer from 4,000 generated examples. CW2 also used injured CW1 colonies from steps 48 and 52. CW3 trained all layers on energy transfer and activation, including two injured CW2 states. The separate test cut happens at step 55.</p><p>CW4 inherits the pulse network and adds two bytes per cell. They carry horizontal and vertical distances from the seed, passed along by living neighbors. A small ReLU network fitted to 441 cross sections predicts the boundaries of the heart. Growing past those boundaries costs energy. The shape is a training target. No image is pasted into a wound. When the last high-energy cell is gone, a wound can close even as the rest of the heart runs out of energy.",
+        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>CW1 learned its output layer from 4,000 generated examples. CW2 also used injured CW1 colonies from steps 48 and 52. CW3 trained all layers on energy transfer and activation, including two injured CW2 states. The separate test cut happens at step 55.</p><p>The archived CW4 experiment inherits the pulse network and adds two bytes per cell. They carry horizontal and vertical distances from the seed, passed along by living neighbors. A small ReLU network fitted to 441 cross sections predicts the boundaries of the heart. Growing past those boundaries costs energy. The shape is a training target. No image is pasted into a wound. When the last high-energy cell is gone, a wound can close even as the rest of the heart runs out of energy.",
         link("/generations", "Compare models"),
       ),
   );
@@ -433,7 +433,7 @@ export async function verify() {
   );
   const panel = $("#evidence");
   async function show(g) {
-    const m = await load(g?.model || "cw4"),
+    const m = await load(g?.model || "cw3"),
       sha = await hash(JSON.stringify(m)),
       seed = new Colony(m);
     const data = g || {

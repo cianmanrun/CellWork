@@ -68,7 +68,7 @@ export async function experiment(shared, id) {
   const sandbox = g?.network === "sandbox",
     community = g?.network === "community",
     detail = !!id,
-    model = await load(g?.model || q.get("model") || "cw4", g?.sha);
+    model = await load(g?.model || q.get("model") || "cw3", g?.sha);
   const mode = !shared
     ? "Local trial"
     : community
@@ -152,17 +152,16 @@ export async function experiment(shared, id) {
   const liveChain = shared && g.network === "mainnet-beta";
   const purpose = liveChain
     ? "Everyone on Solana gets an eraser. Every confirmed cut lands on the same colony."
-    : "I want to put a self-healing neural network on <strong>Bitcoin</strong> and give everyone on <strong>Solana</strong> an eraser.";
-  const subject = model.shape ? "an orange pixel heart" : "a colony of cells";
+    : "I’m building a public experiment. I plan to inscribe a tiny neural network on <strong>Bitcoin</strong>, then give everyone on <strong>Solana</strong> an eraser.";
   const stage = detail
     ? `<h1>Generation ${id}</h1>
        <p>${mode} · ${g.network} · ${dt(g.started)}</p>
        <p>${g.stop === null ? "This colony is still alive." : g.reason === "extinct" ? "The last cell died." : "This run was closed by the operator."} Pick an event below to see what the colony looked like at that moment.</p>`
     : `<h1>One pixel against <br>the entire internet.</h1>
       <p class="mission">${purpose}</p>
-      <p>A single cell grows into ${subject}. Erase a piece and the surviving cells try to grow it back. What if someone else takes another bite before it heals?</p>
-      <p class="challenge">${community ? "One shared heart. " : ""}How long can it survive?</p>
-      <p class="origin-link"><a href="#origin">Where the experiment began</a> · <a href="#inherit">After death</a></p>`;
+      <p>One orange pixel grows into a colony of cells that can heal itself. Erase a corner and watch the surviving cells try to grow it back.</p>
+      <p>What if someone on the other side of the world erases another piece before it heals?</p>
+      <p class="challenge">How long can it survive?</p>`;
   const playground = `<div class="playground" id="experiment" tabindex="-1">
       <div class="control-bar">
         <span id="badge">${badge}</span>
@@ -198,7 +197,7 @@ export async function experiment(shared, id) {
       </div>
       <div class="story-copy">
         <h2>What if the whole internet had an eraser?</h2>
-        <p>I wanted to grow an orange heart and let strangers test its limits. ${detail ? "You’re viewing the record of one generation." : community ? "Everyone here shares one heart. We record each cut in a public log, off-chain." : !shared ? "This copy lives in your browser. Only you can hurt it." : sandbox ? "Everyone on this sandbox shares the same colony." : "Every finalized cut affects the same colony."}</p>
+        <p>I wondered how long a colony could survive if anyone could erase part of it. ${detail ? "You’re viewing the record of one generation." : community ? "Everyone here sees the same cells. We record each cut in a public log, off-chain." : !shared ? "This copy lives in your browser. Only you can hurt it." : sandbox ? "Everyone on this sandbox shares the same colony." : "Every finalized cut affects the same colony."}</p>
         <dl class="chains">
         <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves" : "I plan to inscribe"} the network weights, seed cell and growth rules. Your browser runs the model.</dd></div>
         <div><dt>Solana</dt><dd>${liveChain ? "Each cut records" : "The plan is to record"} each cut’s location, size, timing and order so anyone can replay the damage.</dd></div>
@@ -388,7 +387,7 @@ export async function experiment(shared, id) {
       if (!view.live)
         set(
           "fig",
-          "This generation ended. A new heart starts after a minute with the same weights.",
+          "This generation ended. A new colony starts after a minute with the same weights.",
         );
       else if (!connected)
         set(
@@ -932,7 +931,8 @@ export async function experiment(shared, id) {
             if (community && g.stop !== null && !detail) {
               if (
                 at === null &&
-                Date.now() - g.started - g.stop * tickMs > 60000
+                (g.reason === "closed" ||
+                  Date.now() - g.started - g.stop * tickMs > 60000)
               ) {
                 const [latest] = await get("/api/runs");
                 if (latest.id !== g.id) location.reload();

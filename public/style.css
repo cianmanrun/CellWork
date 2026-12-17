@@ -1531,17 +1531,10 @@ dialog::backdrop {
   }
 }
 
-.intro .origin-link {
-  font: 12px/1.65 var(--mono);
-  margin-top: 14px;
-  margin-bottom: 0;
-}
-.origin-link a,
 #wound-replay {
   color: #aaa;
   text-decoration-color: #4c4c4c;
 }
-.origin-link a:hover,
 #wound-replay:hover {
   color: var(--accent);
 }

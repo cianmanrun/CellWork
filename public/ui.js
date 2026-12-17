@@ -163,7 +163,7 @@ export function compute(
   });
 }
 export const manifest = () => get("/models.json");
-export async function load(id = "cw4", sha) {
+export async function load(id = "cw3", sha) {
   const expected = (await manifest()).models.find((m) => m.id === id)?.sha;
   if (!expected || (sha && sha !== expected)) throw Error("hash");
   const model = await get("/" + id + ".json");

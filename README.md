@@ -4,6 +4,8 @@
 
 A living, editable 160 × 96 neural cellular automaton. Grow a colony from one cell, cut a hole in it, then replay the record with exactly one stroke omitted. The reference simulator runs locally without a wallet.
 
+[Join the shared colony](https://cianmanrun.github.io/CellWork/) or [run a private copy](https://cianmanrun.github.io/CellWork/?local). Both use CW3. The [community service](docs/community.md) keeps the earlier CW4 trial available for replay.
+
 ## CW3 · excitable tissue
 
 A cell holds resource, excitation and refractory debt. A learned local function and explicit resource constraints produce travelling pulses, delayed extinction and repair. Nothing animates the colony separately from its state. Try [two controlled injuries](https://cianmanrun.github.io/CellWork/generations/#assay) or inspect the [model card](docs/model.md). The [production audit](docs/production-audit.md) separates local evidence from public-chain requirements.

@@ -2,11 +2,11 @@
 
 ## Scope
 
-The public Pages release runs a shared CW4 community trial through Vercel and Postgres. See [the deployment limits](community.md). There is no registered mainnet inscription or funded Solana program. A local demo cannot establish those claims. [Verification results](validation.md) describe the evidence that exists. [Operations](operations.md) contains the exact commands.
+The public Pages release runs a shared CW3 community trial through Vercel and Postgres. See [the deployment limits](community.md). There is no registered mainnet inscription or funded Solana program. A local demo cannot establish those claims. [Verification results](validation.md) describe the evidence that exists. [Operations](operations.md) contains the exact commands.
 
 | Area | Implemented and checked | Still needed before public opening |
 | --- | --- | --- |
-| Scientific runtime | Deterministic five-plane CW4 NCA, learned local costs and firing drive, extinction, controls, omission replay and measured recovery. | Review long-run dynamics across resistance seeds. No guarantee that any instance will last a particular time. |
+| Scientific runtime | Deterministic three-plane CW3 NCA and archived five-plane CW4 NCA, learned local costs and firing drive, extinction, controls, omission replay and measured recovery. | Review long-run dynamics across resistance seeds. No guarantee that any instance will last a particular time. |
 | Generational inheritance | An extinct record seals automatically. Isolated training verifies the parent, mines surviving injury boundaries and produces a new manifest without overwriting prior models. | Operator reviews held-out performance, registers each release and authorizes its new onchain initialization. A seed-only death may leave no training material. |
 | Bitcoin | Export, Taproot commit/reveal regtest, recovery, ordinal ID readback and exact-byte checks. Mainnet initialization refuses unregistered or stale release bytes. | Approve the exact payload and fee in an external ord wallet. Verify confirmation through Bitcoin Core and an independent synced ord index. Register the ID and publish the manifest. HTTP content equality alone does not prove inclusion. |
 | Solana | Real program validated in LiteSVM and on Agave loopback. Chain genesis, owner, signed initialization memo, executable program, finalized order and journal hashes checked. Browser confirms just the reviewed instruction. | Provide archival RPC and funded external payer, deploy and audit program on a public test cluster, test actual target wallets, then explicitly approve mainnet rent, fees, program ID and upgrade policy. |

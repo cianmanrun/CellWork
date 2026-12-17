@@ -9,6 +9,7 @@ for (const name of [
   "service.js",
   "schema.js",
   "../public/engine.js",
+  "../public/cw3.json",
   "../public/cw4.json",
 ]) {
   const dest = path.join(root, name.replace("../public/", "runtime/"));

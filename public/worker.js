@@ -42,7 +42,12 @@ onmessage = async ({ data: p }) => {
     });
     // Keep short gaps between polls as actual model steps, never tween pixels.
     const frames = [];
-    if (p.fast && model.shape && !p.snapshot && step - entry.run.c.step <= 7) {
+    if (
+      p.fast &&
+      model.rule === "excitable-v1" &&
+      !p.snapshot &&
+      step - entry.run.c.step <= 7
+    ) {
       for (let i = entry.run.c.step + 1; i < step && entry.run.c.live; i++) {
         frames.push(sample(entry.run.advance(events, i, skip)));
       }

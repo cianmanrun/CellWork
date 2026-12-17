@@ -22,7 +22,7 @@ with sync_playwright() as pw:
         p.wait_for_timeout(500)
         assert p.locator('#badge').inner_text()=='Shared live Â· Off-chain'
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        assert 'I¡¯m building a public experiment.' in p.inner_text('.mission')
+        assert 'building a public experiment.' in p.inner_text('.mission')
         assert 'heart' not in p.inner_text('.opening').lower()
         assert not p.locator('.origin-link').count()
         assert 'CW3' in p.inner_text('.record')

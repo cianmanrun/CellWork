@@ -24,8 +24,6 @@ import {
   compute,
   checked,
   rule,
-  question,
-  explanation,
   localLink,
   save,
   copy,
@@ -94,10 +92,10 @@ export async function experiment(shared, id) {
       : localLink(model, events, r.step, e?.seq || 0, pos);
   const tickMs = g?.config.tick || 65;
   const active = model.rule === "excitable-v1";
-  const badge = shared ? mode : "Local experiment";
-  const buttonLabel = "Erase cells";
+  const badge = shared ? mode : "Local trial · No wallet needed";
+  const buttonLabel = "Try the eraser";
   const strokeLabel =
-    shared && !sandbox ? "Review transaction" : "Confirm erasure";
+    shared && !sandbox ? "Review transaction" : "Erase selection";
   const options = [4, 8, 16]
     .map(
       (n) =>
@@ -122,7 +120,7 @@ export async function experiment(shared, id) {
   const readout = (name, id) =>
     `<div><small>${name}</small><output id="${id}">—</output></div>`;
   const checksum = await hash(JSON.stringify(model));
-  const fields = active ? ["Resource", "Excitation", "Debt"] : ["Signal"];
+  const fields = active ? ["Energy", "Signal", "Rest"] : ["Signal"];
   const layers = ["Colony", ...fields]
     .map(
       (name, i) =>
@@ -135,124 +133,163 @@ export async function experiment(shared, id) {
         `<div class="probe-line"><label>${name}</label><span><i id="bar${i}"></i></span><output id="value${i}"></output></div>`,
     )
     .join("");
-  const front = !detail;
-  main(`${
-    front
-      ? `<article class="opening">
-     <a class="specimen" href="#experiment" aria-label="Inspect the colony">
-       <canvas width="400" height="240" id="mini" aria-hidden="true"></canvas>
-       <span id="extinct" hidden>Colony extinct · Review run</span>
-     </a>
-     <div class="intro"><h1>One pixel against the entire internet.</h1> CellWork is a neural cellular automaton. It starts with one living cell at <code>(80, 48)</code>. Each cell reads its eight neighbors and runs the same tiny network. Erase a patch and see whether the colony can grow it back.</div>
-   </article>`
-      : `<h1>${detail ? "Generation " + id : mode}</h1>`
-  }
-   ${detail ? `<p class="run-date">${mode} · ${g.network} · ${dt(g.started)} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"}</p>` : ""}
-   <section id="experiment" tabindex="-1">
-     <div class="row"><h2>The experiment</h2><span id="badge">${badge}</span></div>
-     <p>${detail ? "Explore the recorded state. Select an event below to inspect the colony at that step." : "Choose an eraser size, select cells in the colony and confirm the cut. Watch the edges of the wound. Can the surviving cells close the gap?"}</p>
+  const liveChain = shared && g.network === "mainnet-beta";
+  const purpose = liveChain
+    ? "Everyone on Solana gets an eraser. Every confirmed cut lands on the same colony."
+    : "I’m building a public experiment. I plan to inscribe a tiny neural network on <strong>Bitcoin</strong>, then give everyone on <strong>Solana</strong> an eraser.";
+  const stage = detail
+    ? `<h1>Generation ${id}</h1>
+       <p>${mode} · ${g.network} · ${dt(g.started)}</p>
+       <p>${g.stop === null ? "This colony is still alive." : g.reason === "extinct" ? "The last cell died." : "This run was closed by the operator."} Pick an event below to see what the colony looked like at that moment.</p>`
+    : `<h1>One pixel against <br>the entire internet.</h1>
+      <p class="mission">${purpose}</p>
+      <p>One orange pixel grows into a colony of cells that can heal itself. Erase a corner and watch the surviving cells try to grow it back.</p>
+      <p>What if someone on the other side of the world erases another piece before it heals?</p>
+      <p class="challenge">How long can it survive?</p>`;
+  const playground = `<div class="playground" id="experiment" tabindex="-1">
       <div class="control-bar">
-        <div class="layers" role="group" aria-label="View state layer">${layers}</div>
+        <span id="badge">${badge}</span>
         <div class="transport"><span id="position"></span>${!shared ? btn("pause", "", "square") + btn("step", icon("M6 5v14l10-7zM19 5v14"), "square") + btn("reset", icon("M3 10a9 9 0 1 1 2 8M3 4v6h6"), "square") : ""}</div>
       </div>
-      <figure class="scope">${grid("grid", !detail)}<figcaption id="field-note">Combined cell state</figcaption></figure>
+      <figure class="scope">${grid("grid", !detail)}
+        <span id="extinct" hidden>The last cell is gone.</span>
+      </figure>
       <div class="instruments">
-       ${!detail ? `<div class="toolrack"><span>Eraser</span><div class="segments">${options}</div><small>px</small></div>` : ""}
-       <span id="fig"></span><div class="actions">${btn("resume-run", "Back to live", "primary")}${action}</div>
+        ${!detail ? `<div class="toolrack"><span>Eraser</span><div class="segments" role="group" aria-label="Eraser size in pixels">${options}</div><small>px</small></div>` : ""}
+        <div class="actions">${btn("restart", "Grow again", "primary") + btn("resume-run", "Return to run", "primary")}${action}</div>
       </div>
-      <div id="feedback" role="status"></div>
-   <div class="context"><span id="sync">${isStatic ? "Local trial · Browser only" : ""}</span><span id="receipt"></span><span>${detail ? link(local, "Run a local copy") : shared ? link(local, "Local trial") : isStatic ? link("/methods", "How the model works") : link("/shared", "Open shared experiment")}</span></div>
-   <div class="ticker">
-    ${readout("Living cells", "live")}${readout("Survival time", "age")}${readout(active ? "Excited cells" : "Live coverage", "signal")}${readout("Injuries", "damage")}${readout("Recoveries", "recovery")}
-   </div>
-   </section>
-     <aside class="rail">
-      <div class="probe">
-       <div class="rail-title">Cell probe<code id="xy"></code></div>
-       <div class="probe-body"><canvas id="detail-grid" width="130" height="130" aria-label="13 by 13 cell neighborhood"></canvas><div class="channels">${controls}</div></div>
+      <div class="instruction"><span id="fig"></span><span id="feedback" role="status"></span></div>
+      <div class="context"><span id="sync"></span><span id="receipt"></span>${detail || shared ? link(local, "Run a local copy") : !isStatic && runs.length ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
+   </div>`;
+  main(`<article class="opening">
+      <div class="intro">${stage}</div>
+      ${playground}
+    </article>
+    <div class="ticker">
+      ${readout("Time alive", "age")}${readout("Living cells", "live")}${readout("Cuts", "damage")}${readout("Healed cuts", "recovery")}
+      <div class="result"><small>Last cut</small><output id="recent"></output><span id="outcome"></span></div>
+    </div>
+    <section class="story">
+      <div><h2>One colony, many erasers</h2>
+        <p>${detail ? "This page is read-only. You can replay a cut or run your own copy without changing the record." : !shared ? "Today you’re trying a private copy in your browser. Only you can hurt it." : sandbox ? "This is a shared sandbox. Everyone connected to this server sees the same colony. Cuts are recorded locally." : `This is a shared run on <strong>${g.network}</strong>. Once a cut is finalized, everyone watching sees the same damage.`}</p>
+        <p>${liveChain ? "Everyone shares this colony." : "In the public experiment, a cut you make here would appear on every screen."} When the last cell dies, that generation ends for everyone.</p>
       </div>
-      <div class="log">
-       <div class="rail-title">Event log<small>Inspect by step</small></div>
-       <div id="activity"></div>
+      <div class="story-copy"><dl class="chains">
+        <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves the model and its starting rules." : "An inscription would store the network and its starting rules so anyone could recover them."} Your browser runs those rules to grow the cells.</dd></div>
+        <div><dt>Solana</dt><dd>${liveChain ? "Solana records" : "Solana would record"} where and when each person uses the eraser. Anyone can replay the cuts in order and check the result.</dd></div>
+        </dl>
       </div>
-      <div class="parameters">
-       <div class="rail-title">Model state${link("/" + model.version + ".json", "JSON")}</div>
-       <dl>${stat("Architecture", active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("State", fields.length + " × uint8") + stat("Neighborhood", "Moore / 8") + stat("Cells changed", "", "changes") + stat("SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
+    </section>
+    <section class="journal">
+      <div class="row"><h2>Did it grow back?</h2><div class="controls">${btn("back", "Back to live") + btn("replay", "Open replay") + btn("download", "Download run data", "text")}</div></div>
+      <p>${rule} If the last cell dies, the colony cannot grow back.</p>
+      <div class="history">
+        <div><div class="plot">${timeline}</div>
+          <div class="row"><small>Living cells over time · Orange lines mark cuts</small><output id="bounds"></output></div>
+          <p class="scrub">Drag the timeline to revisit a moment in this run.</p>
+        </div>
+        <div class="log"><div class="rail-title">Event log<small>Select a step to revisit it</small></div><div id="activity"></div></div>
       </div>
-     </aside>
-   <section class="journal">
-     <div class="row"><h2>Population history</h2><div class="controls">${btn("back", "Back to live") + btn("replay", "Open replay") + btn("download", "Download run data", "text")}</div></div>
-     <div class="plot">${timeline}</div>
-     <div class="row"><small>Living cells by step · Orange marks indicate erasures</small><output id="bounds"></output></div>
-     <div class="row journal-meta"><span>Selected <code id="selected"></code></span><span>Latest wound <code id="recent"></code></span><span id="outcome"></span></div>
-     <div id="events"></div><div id="beforeAfter" class="pair" hidden></div>
-   </section>
-   <section class="notes">
-    <h2>How it works</h2>
-    <div class="step"><span>01</span><div><h3>Growth</h3><p>${active ? "Each cell stores a resource level, an excitation signal and a recovery debt. A neural network reads its neighborhood and decides how costly it is to grow and how strongly to fire. Switch layers above to inspect each channel." : "This historical model retains its strongest incoming signal. It can reach a fixed point."}</p></div></div>
-    <div class="step"><span>02</span><div><h3>Repair</h3><p>${rule} A gap can close even when the remaining cells have too little energy to survive.</p></div></div>
-    <div class="step"><span>03</span><div><h3>${question}</h3><p>${explanation}</p></div></div>
-    ${link("/generations#assay", "Compare two injuries at step 100")}
-   </section>
-   <section>
-    <h2>Experiment record</h2>
-    <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Step interval", (shared && !sandbox ? "≈ " : "") + tickMs + " ms") + stat("Seed", "(80, 48)") + stat("Grid", "160 × 96")}</dl>
-    <div class="resources">${link("/methods", "Experimental methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a record")}${link("/engine.js", "Simulation source")}</div>
-   </section>`);
-  if (front) {
-    $(".opening").append($("nav"));
-    $("nav a").href = "#experiment";
-    if (location.hash === "#experiment") $("#experiment").scrollIntoView();
-  }
+      <div id="events"></div><div id="beforeAfter" class="pair" hidden></div>
+      <p class="assay-link">${link("/generations#assay", "See how two different cuts change the outcome")}</p>
+    </section>
+    <section class="inspection">
+      <div class="cell-intro">
+        <h2>Inside a cell</h2>
+        <p>No cell can see the whole colony. Each one reads its own state and its eight neighbors, then uses the same tiny neural network to decide what to do next. Together they form a <strong>neural cellular automaton</strong>.</p>
+        <p>${active ? "Switch views to see where cells have energy, where a signal is moving, or which cells need time to recover." : "This earlier model keeps the strongest signal it receives. It can eventually stop changing."}</p>
+      </div><div class="plane-panel">
+        <figure class="planes">${grid("plane")}</figure><div class="layers" role="group" aria-label="View state layer">${layers}</div>
+        <p id="field-note">The colony combines all cell signals in one image.</p>
+      </div>
+      <figure class="probe">
+        <div class="rail-title">Cell close-up<code id="xy"></code></div>
+        <div class="probe-body"><canvas id="detail-grid" width="130" height="130" aria-label="13 by 13 cell neighborhood"></canvas><div class="channels">${controls}</div></div>
+        <figcaption>Point at the image or tap a cell to see its neighbors. The white square marks your cell. Each reading ranges from 0 to 255.</figcaption>
+        <a href="#experiment">View the colony</a>
+      </figure>
+    </section>
+    <section class="record">
+      <div class="row"><h2>Experiment record</h2>${link("/" + model.version + ".json", "Model JSON")}</div>
+      <div class="pair">
+        <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
+        <dl>${stat("Network layers", active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", fields.length + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
+      </div>
+      <div class="resources">${link("/methods", "Read the methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
+    </section>`);
+  if (location.hash === "#experiment")
+    $("#experiment").scrollIntoView({ block: "center" });
   on("fingerprint", () => copy(checksum, "Model hash copied"));
   if (!shared) {
     $("#step").title = $("#step").ariaLabel = "Single step";
     $("#reset").title = $("#reset").ariaLabel = "Reset to seed";
   }
-  const miniature = $("#mini")?.getContext("2d");
+
+  let lastLocalCut = null;
   const canvas = $("#grid"),
     feedback = (s) => {
       clearTimeout(feedback.timer);
       set("feedback", s);
       if (s) feedback.timer = setTimeout(() => set("feedback", ""), 5000);
     };
+  let planeVisible = true,
+    lastState,
+    lastLayer;
   const tools = scopeTools(
     canvas,
     active,
     () => view,
     (step) => {
-      $("#experiment").scrollIntoView();
+      $("#experiment").scrollIntoView({ block: "center" });
       $("#timeline").value = step;
       $("#timeline").dispatchEvent(new Event("input"));
     },
     preview,
   );
+  new IntersectionObserver(
+    ([entry]) => {
+      planeVisible = entry.isIntersecting;
+      if (planeVisible) preview();
+    },
+    { rootMargin: "120px" },
+  ).observe($("#plane"));
   function preview() {
-    render(canvas, view.s, rect || canvas.hover, null, tools.layer(), () => {
-      tools.probe();
-      if (miniature) {
-        miniature.clearRect(0, 0, 400, 240);
-        miniature.drawImage(canvas, 0, 0, 400, 240);
-        $("#extinct").hidden = !!view.live;
-      }
-    });
+    render(canvas, view.s, rect || canvas.hover, null, -1, tools.probe);
+    $("#extinct").hidden = !!view.live;
+    if (
+      (planeVisible || paused || at !== null || !view.live) &&
+      (lastState !== view.s || lastLayer !== tools.layer())
+    ) {
+      render($("#plane"), view.s, null, null, tools.layer());
+      lastState = view.s;
+      lastLayer = tools.layer();
+    }
     const n = rect ? indices(rect).filter((i) => view.s[i]).length : 0;
     set("selected", detail ? "Read only" : fmt(n) + " cells");
 
     set(
       "fig",
       rect
-        ? "X " + rect.x + "   Y " + rect.y + "   /   " + n + " live"
+        ? n
+          ? fmt(n) +
+            (n === 1 ? " cell selected" : " cells selected") +
+            " · Tap to move."
+          : "No cells here. Choose part of the colony."
         : detail
           ? mode
           : at !== null
             ? "Reviewing history"
             : view.live
-              ? "Select a region to erase"
+              ? paused && !shared
+                ? "Paused. Press play to see the colony grow."
+                : "Pick a spot on the colony. You can move it before you erase."
               : "No living cells",
     );
     if (!detail) {
-      set("erase", rect ? strokeLabel : armed ? "Select cells" : buttonLabel);
+      set("erase", sending ? "Working…" : rect ? strokeLabel : buttonLabel);
+      $(".toolrack").hidden = at !== null || !view.live || g?.stop != null;
+      $("#erase").hidden = at !== null || !view.live || g?.stop != null;
+      $("#clear").disabled = sending;
       $("#erase").disabled =
         !!(rect && !n) ||
         !connected ||
@@ -298,7 +335,7 @@ export async function experiment(shared, id) {
     );
     tools.update(r, events);
     $("#resume-run").hidden = at === null;
-    if (!detail) $("#erase").hidden = at !== null;
+
     if (!shared) {
       $("#pause").disabled = at !== null || !r.live;
       $("#step").disabled = at !== null || !r.live;
@@ -306,6 +343,7 @@ export async function experiment(shared, id) {
     set("bounds", "0 — " + stepText(r.step));
     set("live", fmt(view.live));
     set("position", stepText(view.step));
+    $("#restart").hidden = !!view.live || shared || at !== null;
     const seconds = (view.step * tickMs) / 1000;
     const duration =
       seconds < 1000
@@ -322,23 +360,35 @@ export async function experiment(shared, id) {
     const h = view.hits.at(-1);
     set(
       "recent",
-      h ? "−" + h.removed + " · " + h.filled + "/" + h.removed : "None",
+      h
+        ? fmt(h.removed) + (h.removed === 1 ? " cell erased" : " cells erased")
+        : "No cuts yet",
     );
     set(
       "outcome",
       !view.live
-        ? "The last living cell is gone. Replay the final steps."
+        ? "The colony died."
         : g?.reason === "closed"
-          ? "Closed by operator."
-          : h
-            ? "Last stroke · " +
-              (h.end === -1
-                ? "Interrupted"
-                : h.end == null
-                  ? "Recovery not established"
-                  : "Recovered after " + (h.end - h.step) + " steps")
-            : "",
+          ? "Run closed."
+          : !h
+            ? ""
+            : h.end === -1
+              ? "Interrupted by another cut."
+              : h.end == null
+                ? fmt(h.filled) + " of " + fmt(h.removed) + " spots refilled"
+                : "Healed in " + fmt(h.end - h.step) + " steps",
     );
+    if (
+      !shared &&
+      lastLocalCut &&
+      h?.seq === lastLocalCut &&
+      h.end > 0 &&
+      at === null
+    ) {
+      lastLocalCut = null;
+      if (!rect && view.live)
+        feedback("Cut healed in " + fmt(h.end - h.step) + " steps.");
+    }
     if (shared && !sandbox && !detail) {
       const pending = JSON.parse(
         localStorage.getItem("cellwork-pending") || "null",
@@ -390,10 +440,10 @@ export async function experiment(shared, id) {
       figures.innerHTML =
         "<figure>" +
         grid("before") +
-        cap(2, "Before stroke", "#" + cut.seq) +
+        cap(2, "Before the cut", "#" + cut.seq) +
         "</figure><figure>" +
         grid("after") +
-        cap(3, "After stroke", "−" + cut.removed) +
+        cap(3, "After the cut", "−" + cut.removed) +
         "</figure>";
       Promise.all([
         compute(model, events.slice(0, cut.seq - 1), cut.step),
@@ -411,10 +461,10 @@ export async function experiment(shared, id) {
           .reverse()
           .map(
             (e) =>
-              `<div class="entry"><code>#${e.seq} · ${stepText(e.step)}</code><span>(${e.x}, ${e.y}) · ${e.size} × ${e.size} · −${e.removed}</span>${link(url(e), "Replay this stroke")}</div>`,
+              `<div class="entry"><code>#${e.seq} · ${stepText(e.step)}</code><span>(${e.x}, ${e.y}) · ${e.size} × ${e.size} · −${e.removed}</span>${link(url(e), "Replay this cut")}</div>`,
           )
           .join("")
-      : "No strokes recorded. Select living cells and erase to create a record.";
+      : "Your first cut will appear here with a before-and-after view.";
   }
   function clear() {
     rect = null;
@@ -425,7 +475,7 @@ export async function experiment(shared, id) {
     preview();
   }
   function select(x, y) {
-    if (at !== null || sending) return;
+    if (at !== null || sending || !view.live || g?.stop != null) return;
     rect = {
       x: Math.max(0, Math.min(W - size, x)),
       y: Math.max(0, Math.min(H - size, y)),
@@ -434,7 +484,7 @@ export async function experiment(shared, id) {
     preview();
     feedback(
       $("#erase").disabled && connected
-        ? "Move over living cells or wait for the opening step."
+        ? "Choose living cells once the run is open."
         : "",
     );
   }
@@ -459,20 +509,36 @@ export async function experiment(shared, id) {
         Math.floor(((e.clientY - b.top) * H) / b.height) - size / 2,
       );
     }
+    let tap = null;
+    canvas.onpointercancel = () => {
+      tap = null;
+    };
     canvas.onpointerdown = (e) => {
+      if (
+        !e.isPrimary ||
+        sending ||
+        at !== null ||
+        !view.live ||
+        g?.stop != null
+      )
+        return;
       if (e.pointerType === "touch" && !armed) {
-        feedback("Choose an eraser size first.");
+        tap = { id: e.pointerId, x: e.clientX, y: e.clientY };
         return;
       }
       canvas.setPointerCapture(e.pointerId);
       pointer(e);
     };
-    canvas.onpointerup = () => {
+    canvas.onpointerup = (e) => {
+      if (tap?.id === e.pointerId) {
+        if (Math.hypot(tap.x - e.clientX, tap.y - e.clientY) < 10) pointer(e);
+        tap = null;
+      }
       armed = false;
       canvas.classList.remove("armed");
     };
     canvas.onpointermove = (e) => {
-      if (canvas.hasPointerCapture(e.pointerId) && !detail) pointer(e);
+      if (!tap && canvas.hasPointerCapture(e.pointerId) && !detail) pointer(e);
       else if (!rect && e.pointerType === "mouse" && at === null) {
         const b = canvas.getBoundingClientRect();
         canvas.hover = {
@@ -524,7 +590,20 @@ export async function experiment(shared, id) {
         armed = true;
         canvas.classList.add("armed");
         canvas.focus({ preventScroll: true });
-        feedback("Choose a spot on the colony.");
+        // Suggest a living patch near the edge. The next click confirms it.
+        let best = Infinity,
+          target;
+        for (let i = 0; i < W * H; i++) {
+          if (!view.s[i]) continue;
+          const distance =
+            ((i % W) - 0.63 * W) ** 2 + (Math.floor(i / W) - 0.45 * H) ** 2;
+          if (distance < best) {
+            target = i;
+            best = distance;
+          }
+        }
+        if (target !== undefined)
+          select((target % W) - size / 2, Math.floor(target / W) - size / 2);
         return;
       }
       sending = true;
@@ -544,10 +623,20 @@ export async function experiment(shared, id) {
           await refresh();
         } else {
           e.removed = indices(e).filter((i) => r.s[i]).length;
-          events.push(e);
-          r = view = await compute(model, events, e.step);
+          const updated = events.concat(e);
+          r = view = await compute(model, updated, e.step);
+          events = updated;
+          lastLocalCut = e.seq;
           clear();
-          feedback("Removed " + e.removed + " living cells.");
+          feedback(
+            e.removed +
+              (e.removed === 1 ? " cell erased." : " cells erased.") +
+              (r.live
+                ? paused
+                  ? " Press play to watch."
+                  : " Watch the gap."
+                : " The colony died."),
+          );
           list();
         }
       } catch (err) {
@@ -600,6 +689,7 @@ export async function experiment(shared, id) {
   }
   if (!shared) {
     on("pause", () => {
+      feedback("");
       paused = !paused;
       at = null;
       view = r;
@@ -610,12 +700,17 @@ export async function experiment(shared, id) {
       at = null;
       advance();
     });
+    on("restart", () => {
+      $("#reset").click();
+      $("#pause").click();
+    });
     on("reset", () => {
       if (sending) return;
       revision++;
       paused = true;
       at = null;
       events = [];
+      lastLocalCut = null;
       r = view = seedView;
       clear();
       paint();

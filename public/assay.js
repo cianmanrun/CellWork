@@ -14,9 +14,9 @@ import {
 } from "./ui.js";
 // Same seed and injury time in both runs. No recorded frames or stored outcomes.
 export function assay() {
-  return `<section id="assay"><div class="label">CW3 / Paired experiment</div>
- <h2>Can a closed wound still be fatal?</h2>
- <p>Two colonies. One seed rule. At step 100 the same center loses either 8 × 8 or 16 × 16 cells. Follow both for 300 more steps.</p>
+  return `<section id="assay"><div class="label">CW3 · Two colonies</div>
+ <h2>Can a colony heal and still die?</h2>
+ <p>Both colonies start from the same pixel. At step 100, one loses an 8 × 8 square from its center. The other loses a 16 × 16 square. Press Run both to watch the next 300 steps.</p>
  <div class="pair">${[8, 16].map((size, i) => `<figure><div class="row"><h3>${size} × ${size}</h3><output id="assay-live-${i}"></output></div>${grid("assay-" + i)}<figcaption id="assay-status-${i}"></figcaption></figure>`).join("")}</div>
  <input id="assay-time" type="range" min="0" max="400" value="100" aria-label="Paired experiment step">
  <div class="controls">${btn("assay-play", "Run both", "primary") + btn("assay-start", "At injury") + btn("assay-end", "See outcome")}<output id="assay-step"></output></div></section>`;
@@ -61,7 +61,7 @@ export async function mountAssay() {
         status +
         (r.live ? "" : " · Extinct at " + stepText(r.step)) +
         "</span>" +
-        link(localLink(m, logs[i], 400, 1, at), "Control replay");
+        link(localLink(m, logs[i], 400, 1, at), "Replay without the cut");
     });
     if (step === 400) stop();
     if (playing) timer = setTimeout(() => draw(Math.min(400, step + 2)), 60);

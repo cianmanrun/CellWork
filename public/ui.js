@@ -308,10 +308,10 @@ export function error(e) {
   on("retry", () => location.reload());
 }
 export const rule =
-  "A stroke recovers when at least 90% of the cells it removed are occupied for three consecutive steps.";
-export const question = "What did this stroke change?";
+  "A cut counts as healed when cells refill at least 90% of the missing spots for three steps in a row.";
+export const question = "What if you skipped one cut?";
 export const explanation =
-  "Replay the same run twice. Keep every event in the first replay. In the second, skip just the stroke you selected. Compare the two colonies at the same step.";
+  "A shows what happened. B skips the cut you choose. Move the slider to see whether that one cut changed the fate of the colony.";
 export function localLink(model, events, end, seq, step) {
   return (
     "/replay?step=" +

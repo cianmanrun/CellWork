@@ -18,17 +18,19 @@ export function scopeTools(canvas, active, read, jump, redraw) {
         set(
           "field-note",
           [
-            "Combined cell state",
-            active ? "Resource · living tissue" : "Signal · living tissue",
-            "Excitation · signal strength",
-            "Debt · recovery load",
+            "The colony combines all cell signals in one image.",
+            active
+              ? "Brighter cells have more energy for growth."
+              : "Brighter cells carry a stronger signal.",
+            "Bright cells are sending strong signals to their neighbors.",
+            "Brighter cells need more rest before they can fire again.",
           ][index],
         );
         redraw();
       }),
   );
   function point(event) {
-    const bounds = canvas.getBoundingClientRect();
+    const bounds = event.currentTarget.getBoundingClientRect();
     x = Math.min(
       W - 1,
       Math.max(
@@ -44,6 +46,7 @@ export function scopeTools(canvas, active, read, jump, redraw) {
       ),
     );
     if (
+      event.currentTarget !== canvas ||
       !canvas.classList.contains("interactive") ||
       event.pointerType === "touch" ||
       canvas.matches(":focus")
@@ -52,6 +55,24 @@ export function scopeTools(canvas, active, read, jump, redraw) {
   }
   canvas.addEventListener("pointermove", point);
   canvas.addEventListener("pointerdown", point);
+  const plane = $("#plane");
+  plane.addEventListener("pointermove", point);
+  plane.addEventListener("pointerdown", point);
+  plane.tabIndex = 0;
+  plane.setAttribute("aria-label", "Inspect a cell with the arrow keys");
+  plane.addEventListener("keydown", (e) => {
+    if (!e.key.startsWith("Arrow")) return;
+    e.preventDefault();
+    x = Math.max(
+      0,
+      Math.min(W - 1, x + (e.key === "ArrowRight") - (e.key === "ArrowLeft")),
+    );
+    y = Math.max(
+      0,
+      Math.min(H - 1, y + (e.key === "ArrowDown") - (e.key === "ArrowUp")),
+    );
+    redraw();
+  });
   function probe() {
     const state = read().s;
     set(
@@ -96,7 +117,7 @@ export function scopeTools(canvas, active, read, jump, redraw) {
     ].join("/");
     if (previous === key) return;
     previous = key;
-    const log = [[0, "Seed initialized", "seed"]];
+    const log = [[0, "One pixel", "seed"]];
     const milestones = [128, 512, 1024, 2048, 4096, 5000];
     // History can be downsampled on long runs. Label only actual observations.
     let i = 0;
@@ -113,11 +134,11 @@ export function scopeTools(canvas, active, read, jump, redraw) {
       const hit = hits.get(e.seq);
       log.push([
         e.step,
-        "Stroke #" + e.seq + " · −" + e.removed + " cells",
+        "Cut #" + e.seq + " · −" + e.removed + " cells",
         "damage",
       ]);
       if (hit?.end >= 0 && hit?.end != null)
-        log.push([hit.end, "Stroke #" + e.seq + " recovered", "repaired"]);
+        log.push([hit.end, "Cut #" + e.seq + " healed", "repaired"]);
     }
     if (!view.live) log.push([view.step, "Colony extinct", "damage"]);
     const list = log.sort((a, b) => a[0] - b[0]).reverse();

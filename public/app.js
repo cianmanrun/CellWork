@@ -15,13 +15,14 @@ const active =
       ? "/generations"
       : path;
 $("header").innerHTML =
-  `<div class="wrap"><a class="brand" href="${site("/")}">CellWork</a></div>`;
+  `<div class="wrap"><a class="brand" href="${site("/")}"><img src="${site("/brand/CellWork.svg")}" width="30" height="30" alt="">CellWork</a></div>`;
 $("nav").innerHTML = nav
   .map(
     ([p, n]) =>
       `<a href="${site(p)}" ${p === active ? 'aria-current="page"' : ""}>${n}</a>`,
   )
   .join("");
+$(".wrap").append($("nav"));
 identity();
 main('<p class="loading" role="status">Loading experiment…</p>');
 async function route() {

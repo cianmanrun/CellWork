@@ -42,7 +42,7 @@ const cp = "Copy link",
   living = "Living cells",
   steps = " steps";
 const empty = isStatic
-  ? "This edition runs in your browser. The shared ledger is offline. Compare the models below."
+  ? "There are no public generations to browse yet. The two colonies below run in your browser. You can start the experiment now."
   : "The first shared run hasn’t started. Try a local run while you wait.";
 export async function archive() {
   const runs = await get("/api/runs");
@@ -66,11 +66,11 @@ export async function archive() {
   main(
     title(
       "Generations",
-      "One seed per run. Death closes a record permanently.",
+      "Each generation starts with one pixel. See what happens when you change the size of a cut or give two colonies different rules for growing back.",
     ) +
       `<div class="row"><label for="filter">Shared records</label><select id="filter"><option>All runs</option><option>Active</option><option>Ended</option></select></div>
- <div id="records"></div>${assay()}<section><h2>Compare two models</h2><p>Replay identical cuts across rule families. CW3 learns from CW2 injuries. Compare survival and wound closure, not brightness.</p>
- <div class="controls"><select id="sample" aria-label="Damage series"><option>Held-out stroke</option><option>Training strokes</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
+ <div id="records"></div>${assay()}<section><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW3 learned from examples of injured CW2 colonies. Does it heal faster? Check how many cells survive and how long each cut takes to close.</p>
+ <div class="controls"><select id="sample" aria-label="Damage series"><option>A new cut</option><option>Cuts used in training</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
  <select id="left" aria-label="A">${options(1)}</select><select id="right" aria-label="B">${options(0)}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
   );
   function list() {
@@ -112,7 +112,7 @@ export async function archive() {
           r = await compute(m, log, end);
         $("#results").insertAdjacentHTML(
           "beforeend",
-          `<figure>${grid(side + "grid")}${cap(2, m.version.toUpperCase(), stepText(r.step))}<dl>${stat(living, r.live) + stat("Minimum after first damage", r.hits.length ? r.min : "—") + stat("Recovered / damage", r.recovered + " / " + r.hits.length) + stat("Time to recovery", r.hits.map((h) => (h.end > 0 ? h.end - h.step + steps : "—")).join(", ") || "—")}</dl></figure>`,
+          `<figure>${grid(side + "grid")}${cap(2, m.version.toUpperCase(), stepText(r.step))}<dl>${stat(living, r.live) + stat("Lowest count after a cut", r.hits.length ? r.min : "—") + stat("Healed / total cuts", r.recovered + " / " + r.hits.length) + stat("Steps to heal", r.hits.map((h) => (h.end > 0 ? h.end - h.step + steps : "—")).join(", ") || "—")}</dl></figure>`,
         );
         render($("#" + side + "grid"), r.s);
       }
@@ -151,15 +151,15 @@ export async function replay(id) {
     rev = 0;
   if (!Number.isSafeInteger(seq) || (seq && !events[seq - 1]))
     throw Error("gap");
-  const a = "Recorded replay",
-    b = "Local simulation";
+  const a = "All cuts",
+    b = "Your comparison";
   main(
     title(question, explanation) +
-      `<div class="row"><label>${id ? gen + " " + id : "Local trial"} · ${model.version.toUpperCase()}</label><select id="which" aria-label="Stroke"><option value="0">Keep all strokes</option>${events.map((e) => '<option value="' + e.seq + '">#' + e.seq + " · " + stepText(e.step) + " · (" + e.x + ", " + e.y + ")</option>").join("")}</select>${btn("copy", cp, "text")}</div>
+      `<div class="row"><label>${id ? gen + " " + id : "Local trial"} · ${model.version.toUpperCase()}</label><select id="which" aria-label="Stroke"><option value="0">Keep every cut</option>${events.map((e) => '<option value="' + e.seq + '">#' + e.seq + " · " + stepText(e.step) + " · (" + e.x + ", " + e.y + ")</option>").join("")}</select>${btn("copy", cp, "text")}</div>
  <div class="controls"><button class="mobile" id="switch">Switch view</button></div>
  <div id="pair" data-view="a" class="pair"><figure>${grid("a")}${cap(2, a, "A")}<output id="ra"></output></figure><figure>${grid("b")}${cap(3, b, "B")}<output id="rb"></output></figure></div>
- <div class="controls">${btn("play", "", "primary") + btn("prev", "−1") + btn("next", "+1")}<select id="speed" aria-label="Speed"><option>1×</option><option>2×</option><option>4×</option><option>16×</option></select>${btn("align", "Go to stroke") + btn("diff", "Difference map")}<output id="pos"></output></div>
- ${timeline}<p id="delta"></p><p>Only A follows the full record. B assumes all later actions would still occur at their original positions and steps. Orange marks more resource in B, white more in A. Gray marks equal resource with different excitation or recovery debt.</p>
+ <div class="controls">${btn("play", "", "primary") + btn("prev", "−1") + btn("next", "+1")}<select id="speed" aria-label="Speed"><option>1×</option><option>2×</option><option>4×</option><option>16×</option></select>${btn("align", "Jump to cut") + btn("diff", "Difference map")}<output id="pos"></output></div>
+ ${timeline}<p id="delta"></p><p>Both colonies start with the same pixel. Every later cut stays in the same place and happens at the same time. Turn on the difference map to see where B has more energy (orange) or less (white). Gray means only the signal or resting state changed.</p>
  ${link(id ? "/generations/" + id : "/?local", "Back to experiment")}`,
   );
   const full = await compute(model, events, end);
@@ -187,23 +187,24 @@ export async function replay(id) {
       set(
         i,
         fmt(v.live) +
-          " · " +
-          "Recovered " +
+          " living · Healed " +
           v.recovered +
           "/" +
           v.hits.length +
           (v.live ? "" : " · Extinct"),
       );
     set("pos", stepText(at));
+    const difference = r.live - l.live;
     set(
       "delta",
-      (seq ? "B omits stroke #" + seq : "No omission") +
-        " · Δ " +
-        living +
-        " " +
-        (r.live - l.live) +
-        " · " +
-        "Unequal states " +
+      (seq ? "B skips cut #" + seq + ". " : "No omission. ") +
+        (difference
+          ? "B has " +
+            fmt(Math.abs(difference)) +
+            (difference > 0 ? " more" : " fewer") +
+            (Math.abs(difference) === 1 ? " living cell." : " living cells.")
+          : "Both colonies have the same number of living cells.") +
+        " Grid positions that differ · " +
         r.s
           .subarray(0, N)
           .reduce(
@@ -280,21 +281,21 @@ export async function methods() {
   main(
     title(
       "Methods",
-      "A field guide to one pixel, its eight neighbors and the limits of repair.",
+      "How does a colony repair a hole when no single cell can see the whole thing? Try growing one step at a time.",
     ) +
-      `<div class="controls">${["Local rule", "Damage", "Recovery", "Replay", "Training"].map((v, i) => link("#" + ["rule", "damage", "recovery", "replay", "training"][i], v)).join(" · ")}</div>` +
+      `<div class="controls">${["Growth", "Damage", "Recovery", "Replay", "Training"].map((v, i) => link("#" + ["rule", "damage", "recovery", "replay", "training"][i], v)).join(" · ")}</div>` +
       text(
         "rule",
         "How far can a cell see?",
-        "In " +
+        "Press <strong>Run 32 steps</strong> to grow a colony. Select a cell to see how much energy it and its eight neighbors have. A zero is an empty spot. Punch a hole, then advance a step at a time to watch the edge change. This idea of learning from nearby cells comes from " +
           paper +
-          ", each cell reads only its own state and its eight neighbors. CellWork uses that same locality with a different learning task. Select a point below. The numbers are hidden signal values. Orange means a value above zero. Step once to see the center change.",
+          ".",
         `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "CW3")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
       ) +
       text(
         "damage",
         "Why might a gap close?",
-        "CW3 gives each cell three bytes of state. Its resource feeds nearby growth. Excitation consumes extra resource and produces a refractory debt that inhibits the next pulse. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and debt. It predicts transmission cost and firing drive. A cut clears all three channels. Try the " +
+        "Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears energy, signal and rest at once.</p><p>In CW3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +
           demo +
           " for a different learned repair task.",
       ) +
@@ -302,14 +303,14 @@ export async function methods() {
         "recovery",
         "What counts as recovery?",
         rule +
-          " The denominator includes only positions alive immediately before the cut. A new effective cut that overlaps them interrupts an unfinished measurement. Regaining population does not prove the same signal pattern returned. No living cells ends the run permanently. A cell lives only while its resource exceeds zero. At 233 or above it retains its resource. Removing every such core cell can cause delayed collapse even after a wound closes.",
+          " For example, if you erase 64 cells, at least 58 of those spots must fill back in. If a new cut removes cells in the same area before that happens, the first measurement stops.</p><p>A healed gap can still be fatal. A cell is alive above zero energy. In CW3, cells with at least 233 units can hold on to their energy. Erase all of them and the remaining colony can collapse even after it has filled the hole.",
       ) +
       text(
         "replay",
         "How can everyone reproduce a run?",
-        "The seed and integer Q10 weights define a deterministic rule. A fixed seed produces the resistance field once. There are no random draws during growth. Update the whole grid, then erase in sequence order. Local time is 65 ms per step, sandbox time defaults to 250 ms. Solana uses finalized slot offsets from initialization plus one. Slot durations are estimates. After reconnecting, clients replay the missing records and compare SHA-256 digests before enabling edits.",
+        "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. Local time is 65 ms per step. The sandbox defaults to 250 ms. A Solana run uses finalized slot offsets from initialization plus one. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
         "<p>" +
-          "A Bitcoin inscription can preserve weights, initialization and rule source. Solana can order erasures. The browser computes the grid. A sandbox record makes neither chain claim. Inspect the source for each run." +
+          "The proposed Bitcoin inscription would preserve the network, its starting state and the code for updating cells. Solana would order the cuts. Your browser computes the colony. A local run never writes to either chain." +
           " " +
           link("/verify", "Verify") +
           "</p>",
@@ -317,7 +318,7 @@ export async function methods() {
       text(
         "training",
         "Can the next model survive the same damage?",
-        "CW3 trains all network weights on local transport and activation targets, including the edges of two damaged CW2 states. CW1 fits a readout on 4,000 generated local transport examples. CW2 additionally learns from two living, damaged CW1 states at steps 48 and 52. These are controlled training runs. Their boundaries are sampled more often and assigned a lower target cost. A separate cut at step 55 tests generalization. Larger colonies alone do not establish better repair.",
+        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>CW1 learned its output layer from 4,000 generated examples. CW2 also used injured CW1 colonies from steps 48 and 52. CW3 trained all layers on energy transfer and activation, including two injured CW2 states. The separate test cut happens at step 55.",
         link("/generations", "Compare models"),
       ),
   );
@@ -425,10 +426,10 @@ export async function verify() {
   main(
     title(
       verifyTitle,
-      "Check the model, ordered erasures and final state independently in this browser.",
+      "Did the colony really end up that way? Open a run file and press Recompute locally. Your browser will grow the colony again, repeat every cut and check whether the result matches.",
     ) +
       `<form id="lookup" class="controls"><input aria-label="${gen}" placeholder="Generation or transaction" required maxlength="130"><button>Find record</button></form>
- <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check local model", "text")}</div><div id="evidence" role="status"></div>`,
+ <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check this site’s model", "text")}</div><div id="evidence" role="status"></div>`,
   );
   const panel = $("#evidence");
   async function show(g) {
@@ -455,13 +456,13 @@ export async function verify() {
         " B " +
         tag(inscription.sha) +
         "Operator checked against ord. Recheck the original bytes with the CLI."
-      : "No verified public inscription is associated with this model. The source above is distributed with this site.";
+      : "This model comes from the website. There is no verified Bitcoin mainnet inscription for it yet.";
     panel.innerHTML = `<section class="split"><div><div class="label">01 / Source</div><h2>${m.version.toUpperCase()} · ${net}</h2><p>Weights and initialization · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link("/engine.js", m.rule)}</p>${tag(sha)}<p>Initial state · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", "Training manifest")}</div></section>`;
     if (!g) {
       panel.insertAdjacentHTML(
         "beforeend",
         "<p>" +
-          "Local model hash matches the training manifest. Import a run file for event verification." +
+          "The model matches the fingerprint in the training record. To check an experiment, select Download run data on the experiment page, then open that file here." +
           "</p>",
       );
       return;
@@ -471,7 +472,7 @@ export async function verify() {
       validator || ["devnet", "testnet", "mainnet-beta"].includes(g.network);
     panel.insertAdjacentHTML(
       "beforeend",
-      `<section><div class="label">03 / Event ledger</div><h3>${net} · ${stepText(Number(g.step))}</h3>${sol ? tag(g.config.program) : "<p>" + "Offchain run. No Solana transaction." + "</p>"}<div id="events"></div></section><section><div class="label">04 / SHA-256</div>Expected from record${tag(g.digest)}<div class="controls">${btn("check", "Recompute locally", "primary") + btn("download", "Download run data")}</div><p id="result">Not checked</p><div class="controls"><label for="checkpoint">Inspect step</label><input type="number" min="0" max="${Number(g.step)}" id="checkpoint" value="${Number(g.step)}">${btn("inspect", "Compute step digest")}</div><code id="partial" class="hash"></code></section>`,
+      `<section><div class="label">03 / Recorded cuts</div><h3>${net} · ${stepText(Number(g.step))}</h3>${sol ? tag(g.config.program) : "<p>" + "Offchain run. No Solana transaction." + "</p>"}<div id="events"></div></section><section><div class="label">04 / Compare fingerprints</div>SHA-256 fingerprint from the file${tag(g.digest)}<div class="controls">${btn("check", "Recompute locally", "primary") + btn("download", "Download run data")}</div><p id="result">Not checked</p><div class="controls"><label for="checkpoint">Inspect step</label><input type="number" min="0" max="${Number(g.step)}" id="checkpoint" value="${Number(g.step)}">${btn("inspect", "Compute step digest")}</div><code id="partial" class="hash"></code></section>`,
     );
     $("#events").innerHTML =
       g.events
@@ -508,7 +509,7 @@ export async function verify() {
               : esc(e.id || "local")) +
             "</div>",
         )
-        .join("") || "No strokes.";
+        .join("") || "No cuts recorded.";
     on("inspect", async () => {
       const n = Number($("#checkpoint").value);
       if (!Number.isSafeInteger(n) || n < 0 || n > g.step)
@@ -550,7 +551,7 @@ export async function verify() {
         await checked(g, m);
         $("#result").append(
           document.createElement("br"),
-          "Model, sequence and state match this record. This does not authenticate the chain source.",
+          "The model, cuts and final cells match this record. This check alone cannot prove that the record came from a blockchain.",
         );
       } catch {
         $("#result").append(

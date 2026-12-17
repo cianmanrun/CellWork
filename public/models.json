@@ -9,6 +9,41 @@
       "id": "cw2",
       "sha": "b21caba0e4ac4fc6e05dc901ecacd4e20a53f0f77b4eabba5903652edf016661",
       "bytes": 310
+    },
+    {
+      "id": "cw3",
+      "sha": "f6ae0832f3cf89e19e0aac0d7404447d81a348488067ba7bf5c377d794865712",
+      "bytes": 609,
+      "parent": "cw2",
+      "inputs": [
+        {
+          "step": 48,
+          "seq": 1,
+          "state": "289a7051087e03bb9a1ba83d08660624964c7af2fb7f31793f259ab8b7d3dd18"
+        },
+        {
+          "step": 52,
+          "seq": 2,
+          "state": "e1bf2c3061a907370c5655d85e4a3b1a5bd2e2dc656aabf8bc6a22f314e8184b"
+        }
+      ],
+      "loss": 0.07848668135788145,
+      "training": [
+        {
+          "x": 72,
+          "y": 40,
+          "size": 16,
+          "step": 48,
+          "seq": 1
+        },
+        {
+          "x": 87,
+          "y": 43,
+          "size": 8,
+          "step": 52,
+          "seq": 2
+        }
+      ]
     }
   ],
   "trainEvents": [

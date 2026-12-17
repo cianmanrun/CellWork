@@ -1,7 +1,7 @@
 // A single legacy Solana instruction. No transfers, lookup tables or extra signers.
 const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 export function decode(s) {
-  if (typeof s !== "string" || !s.length || s.length > 100)
+  if (typeof s !== "string" || !s.length || s.length > 560)
     throw Error("base58");
   let n = 0n;
   for (const ch of s) {

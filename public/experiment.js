@@ -64,10 +64,12 @@ export async function experiment(shared, id) {
             ),
       ) + link("/?local", t("Local trial", "本地试验")),
     );
-  let g = shared ? await get("/api/runs/" + (id || runs[0].id)) : null;
+  let g = shared
+    ? await get("/api/runs/" + (id || runs[0].id) + "?resume=1")
+    : null;
   const sandbox = g?.network === "sandbox",
     detail = !!id,
-    model = await load(g?.model || q.get("model") || "cw1", g?.sha);
+    model = await load(g?.model || q.get("model") || "cw3", g?.sha);
   const mode = !shared
     ? t("Local trial", "本地试验")
     : sandbox
@@ -97,9 +99,10 @@ export async function experiment(shared, id) {
         ),
       );
   let events = g?.events || [],
-    r = shared ? await checked(g, model) : await compute(model, [], 0),
+    r = shared ? await checked(g, model, true) : await compute(model, [], 0),
     view = r;
-  let size = 16,
+  const seedView = r;
+  let size = 8,
     rect = null,
     armed = false,
     paused = matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -118,62 +121,132 @@ export async function experiment(shared, id) {
         "&event=" +
         (e?.seq || 0)
       : localLink(model, events, r.step, e?.seq || 0, pos);
-  const label = t("Erase selection", "擦除选区内的细胞");
-  main(
-    intro +
-      `<div class="experiment"><figure>${grid("grid", !detail)}${cap(1, '<span id="fig"></span>', model.version.toUpperCase())}</figure>
- <aside><div class="row"><h3>${mode}</h3>${shared ? "<code>#" + g.id + "</code>" : btn("reset", t("Reset", "重置"), "text")}</div>
- <p>${detail ? t("Read-only record. Start an independent copy to try another cut.", "只读记录。可在独立副本中尝试其他擦除。") : shared ? (sandbox ? t("Shared on this server only. No blockchain or fees.", "仅在本服务器共享。不写入区块链，不收费。") : g.network + " · " + t("Preview before signing. The colony may change.", "签名前预览，生效时细胞群可能改变。")) : t("Select a region to erase. Your changes stay in this browser.", "选中一块区域，再擦掉里面的细胞。只有你能看到这次变化。")}</p>
- <dl>${stat(t("Grid size", "网格尺寸"), "160 × 96") + stat(t("Living cells", "活细胞数"), "", "live") + stat(detail ? t("Simulation step", "模拟步") : t("In selection", "选区内活细胞"), "", "selected")}</dl>
- ${
-   detail
-     ? link(local, t("Run a local copy", "运行本地副本")) +
-       " · " +
-       link("/verify?id=" + id, t("Verify", "核验")) +
-       '<div class="controls">' +
-       btn("copy", t("Copy link", "复制链接")) +
-       btn("start", t("Replay", "回放")) +
-       "</div>"
-     : `<div class="row tool"><b>${t("Eraser size", "橡皮擦尺寸")}</b><small class="mono">${t("cells", "格")}</small></div>
- <div class="segments">${[4, 8, 16].map((n) => '<button aria-pressed="' + (n === 16) + '">' + n + " × " + n + "</button>").join("")}</div>
- <div class="actions">${btn("erase", shared && !sandbox ? t("Review transaction", "核对交易") : label, "primary") + btn("clear", t("Clear", "取消"), "text")}</div>`
- }
- <div role="status" id="feedback"></div><a class="next" href="${site(shared ? local : isStatic ? "/generations" : "/shared")}">${isStatic ? t("Compare models", "比较模型") : shared ? t("Local trial", "本地试验") : runs[0]?.network === "sandbox" ? t("Open shared sandbox", "打开共享沙盒") : t("Open shared experiment", "打开公共实验")}</a>
- <div id="sync" role="status"></div><div id="receipt"></div></aside></div>
- <section class="split summary"><div><div class="label">${t("Research question", "研究问题")}</div><h2>${question}</h2></div>
- <div><p>${explanation}</p>${link("/methods#recovery", t("Read the method", "阅读方法"))}</div></section>
- <section><div class="row"><h2>${t("Experiment record", "实验记录")}</h2><output id="position"></output></div>
- <div class="controls">${!shared ? btn("pause", "") + btn("step", t("Single step", "单步")) : ""}${btn("back", t("Back to live", "返回实时画面")) + btn("replay", t("Open replay", "打开回放")) + btn("download", t("Download run data", "下载实验数据"), "text")}</div>
- <div class="split"><div>${timeline}<small>${t("Living cells by step · vertical marks indicate strokes.", "活细胞数与模拟步 · 竖线标记擦除。")}</small></div>
- <dl>${stat(t("Survival time", "存活时间"), "", "age") + stat(t("Effective strokes", "有效损伤"), "", "damage") + stat(t("Recoveries", "恢复次数"), "", "recovery") + stat(t("Latest damage", "最近损伤"), "", "recent")}</dl></div>
- <p id="outcome"></p><div id="events"></div><div id="beforeAfter" class="pair" hidden></div><p>${rule}</p></section>
- <section class="split"><h2>${t("After the last cell", "最后一个细胞之后")}</h2><div><p>${t("One seed starts with 255 units of signal. Each step, a small neural network determines how far the signal can spread through neighboring cells. An erasure removes the entire state at each selected position.", "种子携带 255 单位信号。每一步，微型神经网络决定信号能在邻居之间传播多远。擦除会清空选中位置的全部细胞状态。")}</p><p>${t("Zero living cells ends the run. A later model can learn from damaged states, but it cannot change this history.", "活细胞归零，实验结束。下一版模型可以从受损状态学习，但不能更改这次历史。")}</p>${link("/verify" + (g ? "?id=" + g.id : ""), t("Verify the evidence", "核验数据"))}</div></section>`,
-  );
+  document.body.classList.add("observatory");
+  const tickMs = g?.config.tick || 65;
+  const active = model.rule === "excitable-v1";
+  const badge = shared ? mode : t("Local experiment", "本地实验");
+  const buttonLabel = t("Erase cells", "擦除细胞");
+  const strokeLabel =
+    shared && !sandbox
+      ? t("Review transaction", "核对交易")
+      : t("Confirm erasure", "确认擦除");
+  const options = [4, 8, 16]
+    .map(
+      (n) =>
+        '<button aria-label="' +
+        n +
+        " × " +
+        n +
+        '" aria-pressed="' +
+        (n === 8) +
+        '">' +
+        n +
+        "</button>",
+    )
+    .join("");
+  const icon = (d) =>
+    '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+    d +
+    '"/></svg>';
+  const action = detail
+    ? btn("start", t("Replay", "回放"), "primary") +
+      btn("copy", t("Copy link", "复制链接"))
+    : btn("erase", buttonLabel, "primary") +
+      btn("clear", t("Cancel", "取消"), "text");
+  const readout = (name, id) =>
+    `<div><small>${name}</small><output id="${id}">—</output></div>`;
+  main(`<div class="stage">
+    <div class="statement"><div class="eyebrow"><i></i>${t("Artificial life experiment", "人工生命实验")}</div>
+    ${
+      detail
+        ? intro
+        : `<h1>${t("One pixel <br>against the <br>entire internet", "一个像素<br>对抗整个互联网")}<span>.</span></h1>
+    <p>${t("A single cell grows into a colony. Erase part of it and watch what grows back.", "单个细胞长成一群。擦掉一部分，观察它如何再生。")}</p>`
+    }
+    <div class="instruments">
+      ${!detail ? `<div class="toolrack"><label>${t("Eraser", "橡皮擦")}</label><div class="segments">${options}</div><small>px</small></div>` : ""}
+      <div class="actions">${action}${!shared ? btn("reset", icon("M3 10a9 9 0 1 1 2 8M3 4v6h6") + t("Reset", "重置"), "reset") : ""}</div>
+      <div id="feedback" role="status"></div>
+    </div>
+    </div>
+    <figure class="scope">
+      <div class="scope-head"><span class="mono" id="badge">${badge}</span><span class="mono">${model.version.toUpperCase()} &nbsp; / &nbsp; 160 × 96</span></div>
+      <div class="instrument"><i></i><i></i><i></i><i></i>${grid("grid", !detail)}</div>
+      <figcaption><span id="fig"></span><span class="scale">16 px</span></figcaption>
+    </figure>
+  </div>
+  <div class="ticker">
+    <div class="transport">${!shared ? btn("pause", "", "square") + btn("step", icon("M6 5v14l10-7zM19 5v14"), "square") : ""}<span id="position"></span></div>
+    ${readout(t("Living cells", "活细胞数"), "live")}${readout(t("Survival time", "存活时间"), "age")}${readout(t("Strokes", "损伤次数"), "damage")}${readout(t("Recoveries", "恢复次数"), "recovery")}
+    <div class="trace"><small>${t("Population", "种群数量")}</small><canvas id="spark" width="320" height="62"></canvas></div>
+  </div>
+  <div class="context"><span id="sync"></span><span id="receipt"></span><span>${detail ? link(local, t("Run a local copy", "运行本地副本")) : shared ? link(local, t("Local trial", "本地试验")) : isStatic ? t("Local trial · No shared server connected", "本地试验 · 尚未连接公共服务") : link("/shared", t("Open shared experiment", "打开共享实验"))}</span></div>
+  <section class="journal"><div class="label">01 &nbsp; / &nbsp; ${t("Observation log", "观察日志")}</div>
+  <div class="row"><h2>${t("Life over time", "生命的轨迹")}</h2><div class="controls">${btn("back", t("Back to live", "返回实时画面")) + btn("replay", t("Open replay", "打开回放")) + btn("download", t("Download run data", "下载实验数据"), "text")}</div></div>
+  <div class="split"><div>${timeline}<small>${t("Living cells by step. Orange lines mark erasures.", "活细胞数随步数的变化。橙线标记擦除。")}</small></div><dl>${stat(t("In selection", "选中细胞"), "", "selected") + stat(t("Latest wound", "最近损伤"), "", "recent") + stat(t("Cells changed", "状态改变"), "", "changes") + stat(t("Excited cells", "兴奋细胞"), "", "signal")}</dl></div>
+  <p id="outcome"></p><div id="events"></div><div id="beforeAfter" class="pair" hidden></div></section>
+  <section class="split summary"><div><div class="label">02 &nbsp; / &nbsp; ${t("Controlled replay", "对照重放")}</div><h2>${question}</h2></div><div><p>${explanation}</p><p>${rule}</p>${link("/generations", t("Compare models", "比较模型"))}</div></section>
+  <section class="split"><div><div class="label">03 &nbsp; / &nbsp; ${t("Mechanism", "生长机制")}</div><h2>${t("Beneath the surface", "细胞内部")}</h2></div><div><p>${active ? t("Each position carries a resource level, an excitation signal and a recovery debt. Bright cells are transmitting a signal. Darker orange tissue is recovering or resting. Removing the core can starve the entire colony.", "每个位置都保存资源、兴奋信号和恢复负荷。明亮细胞正在传递信号，暗橙色组织处于恢复或静息状态。移除核心可能让整个细胞群耗尽资源。") : t("This historical model retains its strongest incoming signal. It can reach a fixed point.", "此历史模型保留接收到的最强信号，可能进入固定点。")}</p><div class="controls">${link("/methods", t("Read the method", "阅读方法"))}${link("/verify" + (g ? "?id=" + g.id : ""), t("Verify the record", "核验记录"))}</div></div></section>`);
+  if (!shared) {
+    $("#step").title = $("#step").ariaLabel = t("Single step", "单步");
+    $("#pause").innerHTML = icon("M8 5v14M16 5v14");
+  }
+  const spark = $("#spark").getContext("2d");
+  function drawTrace() {
+    const points = r.history.slice(-140);
+    const lo = Math.min(...points.map((a) => a[1])),
+      hi = Math.max(...points.map((a) => a[1]));
+    spark.clearRect(0, 0, 320, 62);
+    spark.beginPath();
+    spark.strokeStyle = "#F7931A";
+    spark.lineWidth = 2;
+    points.forEach(([, v], i) =>
+      spark.lineTo(
+        (i * 318) / Math.max(1, points.length - 1),
+        57 - (51 * (v - lo)) / Math.max(1, hi - lo),
+      ),
+    );
+    spark.stroke();
+  }
   const canvas = $("#grid"),
     feedback = (s) => set("feedback", s);
   function preview() {
-    render(canvas, view.s, rect);
+    render(canvas, view.s, rect || canvas.hover);
     const n = rect ? indices(rect).filter((i) => view.s[i]).length : 0;
     set("selected", detail ? view.step : fmt(n) + t(" cells", " 格"));
+
     set(
       "fig",
-      (rect
-        ? "(" + rect.x + ", " + rect.y + ") · " + size + " × " + size
-        : stepText(view.step)) +
-        " · " +
-        (detail ? mode : t("Select a region on the grid", "在网格上选择区域")),
+      rect
+        ? "X " +
+            rect.x +
+            "   Y " +
+            rect.y +
+            "   /   " +
+            n +
+            t(" live", " 个活细胞")
+        : detail
+          ? mode
+          : t("Select a region to erase", "选择区域进行擦除"),
     );
     if (!detail) {
+      set(
+        "erase",
+        rect
+          ? strokeLabel
+          : armed
+            ? t("Select cells", "选择细胞")
+            : buttonLabel,
+      );
       $("#erase").disabled =
-        !rect ||
-        !n ||
+        !!(rect && !n) ||
         !connected ||
         at !== null ||
         sending ||
         !view.live ||
         g?.stop != null ||
         view.step < (g?.config.open || 0);
-      $("#clear").disabled = !rect && !armed;
+      $("#clear").hidden = !armed && !rect;
     }
   }
   function paint() {
@@ -187,11 +260,24 @@ export async function experiment(shared, id) {
           );
         }
       };
+    set("changes", active ? fmt(view.changed) : "—");
+    set("signal", active ? fmt(view.firing) : "—");
+    set(
+      "badge",
+      !view.live
+        ? t("Extinct", "已全灭")
+        : at !== null
+          ? t("History", "历史")
+          : !shared && paused
+            ? t("Paused", "暂停")
+            : badge,
+    );
+    drawTrace();
     set("live", fmt(view.live));
     set("position", stepText(view.step));
     set(
       "age",
-      ((view.step * (g?.config.tick || 125)) / 1000).toFixed(2) +
+      ((view.step * tickMs) / 1000).toFixed(2) +
         t(" s", " 秒") +
         (shared && !sandbox ? " ≈" : ""),
     );
@@ -255,7 +341,14 @@ export async function experiment(shared, id) {
     $("#timeline").value = view.step;
     $("#back").hidden = at === null;
     if (!shared) {
-      set("pause", paused ? t("Resume", "继续") : t("Pause", "暂停"));
+      const toggle = paused ? t("Resume", "继续") : t("Pause", "暂停");
+      $("#pause").ariaLabel = $("#pause").title = toggle;
+      if ($("#pause").dataset.state !== toggle) {
+        $("#pause").dataset.state = toggle;
+        $("#pause").innerHTML = icon(
+          paused ? "M6 4v16l13-8z" : "M8 5v14M16 5v14",
+        );
+      }
       $("#pause").disabled = !r.live;
       $("#step").disabled = !r.live;
     }
@@ -301,6 +394,7 @@ export async function experiment(shared, id) {
   }
   function clear() {
     rect = null;
+    canvas.hover = null;
     armed = false;
     canvas.classList.remove("armed");
     feedback("");
@@ -359,6 +453,31 @@ export async function experiment(shared, id) {
     };
     canvas.onpointermove = (e) => {
       if (canvas.hasPointerCapture(e.pointerId)) pointer(e);
+      else if (!rect && e.pointerType === "mouse" && at === null) {
+        const b = canvas.getBoundingClientRect();
+        canvas.hover = {
+          x: Math.max(
+            0,
+            Math.min(
+              W - size,
+              Math.floor(((e.clientX - b.left) * W) / b.width) - size / 2,
+            ),
+          ),
+          y: Math.max(
+            0,
+            Math.min(
+              H - size,
+              Math.floor(((e.clientY - b.top) * H) / b.height) - size / 2,
+            ),
+          ),
+          size,
+        };
+        preview();
+      }
+    };
+    canvas.onpointerleave = () => {
+      canvas.hover = null;
+      preview();
     };
     canvas.onkeydown = (e) => {
       if (e.key.startsWith("Arrow")) {
@@ -380,7 +499,14 @@ export async function experiment(shared, id) {
     };
     on("clear", clear);
     on("erase", async () => {
-      if (sending || !rect || at !== null || $("#erase").disabled) return;
+      if (sending || at !== null || $("#erase").disabled) return;
+      if (!rect) {
+        armed = true;
+        canvas.classList.add("armed");
+        canvas.focus({ preventScroll: true });
+        feedback(t("Choose a spot on the colony.", "在细胞群上选择一个位置。"));
+        return;
+      }
       sending = true;
       preview();
       const e = {
@@ -429,7 +555,7 @@ export async function experiment(shared, id) {
     try {
       const update = await get("/api/runs/" + g.id + "?from=" + events.length);
       update.events = events.concat(update.events);
-      const next = await checked(update, model),
+      const next = await checked(update, model, true),
         changed = events.length !== update.events.length;
       g = update;
       r = next;
@@ -475,19 +601,20 @@ export async function experiment(shared, id) {
       at = null;
       advance();
     });
-    on("reset", async () => {
+    on("reset", () => {
+      if (sending) return;
       revision++;
       paused = true;
       at = null;
       events = [];
-      r = view = await compute(model, [], 0);
+      r = view = seedView;
       clear();
       paint();
       list();
     });
     setInterval(() => {
       if (!paused && !document.hidden) advance();
-    }, 125);
+    }, tickMs);
   } else if (g.stop === null)
     setInterval(async () => {
       if (!busy && !sending && !document.hidden) {

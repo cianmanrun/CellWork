@@ -10,8 +10,8 @@ import requests
 def payload(version):
     raw=Path('public',version+'.json').read_bytes()
     manifest=json.loads(Path('public/models.json').read_bytes())
-    assert any(m['id']==version and m['sha']==hashlib.sha256(raw).hexdigest() for m in manifest['models'])
-    return json.dumps(dict(format='cellwork/1',model=json.loads(raw),initial='uint8[15360] = 0; state[model.origin] = 255',source=Path('public/engine.js').read_text(encoding='utf8')),separators=(',',':')).encode()
+    if not any(m['id']==version and m['sha']==hashlib.sha256(raw).hexdigest() for m in manifest['models']):raise ValueError('weights do not match manifest')
+    return json.dumps(dict(format='cellwork/1',model=json.loads(raw),initial=('uint8[46080] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255' if json.loads(raw).get('rule')=='excitable-v1' else 'uint8[15360] = 0; state[model.origin] = 255'),source=Path('public/engine.js').read_text(encoding='utf8')),separators=(',',':')).encode()
 
 def push(data):
     n=len(data)
@@ -81,7 +81,7 @@ def regtest(directory,content):
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('action',choices=['export','verify','regtest'])
-    parser.add_argument('--model',default='cw1',choices=['cw1','cw2'])
+    parser.add_argument('--model',default='cw3',choices=[item['id'] for item in json.loads(Path('public/models.json').read_bytes())['models']])
     parser.add_argument('--inscription')
     parser.add_argument('--register',action='store_true',help='record an operator-checked mainnet reference from ordinals.com')
     parser.add_argument('--ord',default='http://127.0.0.1:80')

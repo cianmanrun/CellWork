@@ -1,6 +1,9 @@
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS identity(name TEXT PRIMARY KEY CHECK(name IN ('ca','x')),value TEXT NOT NULL);
 PRAGMA synchronous=FULL;
+CREATE TABLE IF NOT EXISTS resume_state (
+ generation INTEGER PRIMARY KEY, step INTEGER NOT NULL, data TEXT NOT NULL, checksum TEXT NOT NULL
+);
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS generations(
  id INTEGER PRIMARY KEY, model TEXT NOT NULL, sha TEXT NOT NULL, started INTEGER NOT NULL,

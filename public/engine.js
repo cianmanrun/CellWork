@@ -63,26 +63,150 @@ export function predict(m, n, terrain, diagonal) {
       out;
   return Math.max(1, Math.round(total / 16777216));
 }
+// CW3. Three planar bytes: resource, excitation, refractory debt.
+// Perception is local. Each entry is the exact Q10 output of a dense 4 → 12 → 2 ReLU MLP.
+export function neural(m, n, resistance, excited, debt) {
+  const x = [n * 128, resistance * 64, excited * 256, debt * 128];
+  let cost = m.output[0] * 1024,
+    drive = m.output[1] * 1024;
+  for (const [a, b, c, d, bias, w, v] of m.units) {
+    const h = Math.max(
+      0,
+      x[0] * a + x[1] * b + x[2] * c + x[3] * d + 1024 * bias,
+    );
+    cost += (h * w) / 1024;
+    drive += (h * v) / 1024;
+  }
+  return [
+    Math.max(2, Math.round((cost * 16) / 1048576)),
+    Math.round((drive * 128) / 1048576),
+  ];
+}
+const tables = new WeakMap();
+function compile(m) {
+  if (tables.has(m)) return tables.get(m);
+  const lut = new Int16Array(9 * 16 * 5 * 9 * 2);
+  for (let n = 0; n <= 8; n++)
+    for (let r = 0; r < 16; r++)
+      for (let f = 0; f <= 4; f++)
+        for (let d = 0; d <= 8; d++) {
+          lut.set(neural(m, n, r, f, d), (((n * 16 + r) * 5 + f) * 9 + d) * 2);
+        }
+  tables.set(m, lut);
+  return lut;
+}
+function pulse(c) {
+  const a = c.s,
+    b = c.next,
+    env = c.env,
+    lut = c.lut;
+  let live = 0,
+    changed = 0,
+    firing = 0,
+    births = 0,
+    losses = 0;
+  for (let i = 0; i < N; i++) {
+    const x = i % W;
+    const left = x ? i - 1 : -N * 4,
+      right = x < W - 1 ? i + 1 : -N * 4;
+    let n = 0,
+      excited = 0,
+      peak = 0;
+    for (let k = -1; k <= 1; k++) {
+      const offset = k * W;
+      for (let j = -1; j <= 1; j++) {
+        if (!(k || j)) continue;
+        const id = (j === 0 ? i : j < 0 ? left : right) + offset;
+        if (id < 0 || id >= N || !a[id]) continue;
+        n++;
+        if (a[id + N] >= 205) excited++;
+        const v = a[id] - (k && j ? 2 : 0);
+        if (v > peak) peak = v;
+      }
+    }
+    const p = a[i],
+      signal = a[i + N],
+      debt = a[i + N * 2];
+    let energy = 0,
+      nextSignal = 0,
+      nextDebt = 0;
+    if (n || p) {
+      const terrain = env[i] >> 4;
+      const idx =
+        (((n * 16 + terrain) * 5 + Math.min(4, excited)) * 9 +
+          Math.min(8, debt >> 5)) *
+        2;
+      const source = p >= c.m.meristem;
+      // A differentiated core retains the seed's high potential. All other cells turn over.
+      const upkeep = 1 + (signal > 145 ? 3 : 0);
+      energy = Math.max(
+        0,
+        source ? p : p - upkeep,
+        peak - lut[idx] - (signal > 145 ? 4 : 0),
+      );
+      if (energy > 0) {
+        const drive = lut[idx + 1];
+        const fire =
+          (!debt && source && env[i] < 120) ||
+          (drive > 0 && debt < 64) ||
+          (!p && excited > 0);
+        nextSignal = fire ? 255 : Math.max(0, signal - 23);
+        nextDebt = fire ? 255 : Math.max(0, debt - 9 - (terrain % 6));
+        if (nextSignal >= 205) firing++;
+      }
+    }
+    if (energy !== p || signal !== nextSignal || debt !== nextDebt) changed++;
+    if (energy) {
+      live++;
+      if (!p) births++;
+    } else if (p) losses++;
+    b[i] = energy;
+    b[i + N] = nextSignal;
+    b[i + 2 * N] = nextDebt;
+  }
+  c.live = live;
+  c.changed = changed;
+  c.firing = firing;
+  c.births = births;
+  c.losses = losses;
+  c.s = b;
+  c.next = a;
+  c.stable = changed === 0;
+}
+
 export class Colony {
   constructor(m, initial) {
     this.m = m;
-    this.s = new Uint8Array(N);
+    this.changed = 0;
+    this.births = 0;
+    this.losses = 0;
+    this.firing = 0;
+    this.pulsed = m.rule === "excitable-v1";
+    this.s = new Uint8Array(this.pulsed ? 3 * N : N);
     this.s[m.origin] = 255;
+    if (this.pulsed) {
+      this.s[N + m.origin] = 255;
+      this.s[2 * N + m.origin] = 255;
+    }
     if (initial) this.s.set(initial);
-    this.next = new Uint8Array(N);
+    this.next = new Uint8Array(this.s.length);
     this.env = field(m.seed);
-    this.cost = new Int32Array(9 * 512);
-    for (let n = 0; n <= 8; n++)
-      for (let r = 0; r < 512; r++)
-        this.cost[n * 512 + r] = predict(m, n, r % 256, r >> 8);
+    if (this.pulsed) this.lut = compile(m);
+    else {
+      this.cost = new Int32Array(9 * 512);
+      for (let n = 0; n <= 8; n++)
+        for (let r = 0; r < 512; r++)
+          this.cost[n * 512 + r] = predict(m, n, r % 256, r >> 8);
+    }
     this.step = 0;
     this.stable = false;
-    this.live = count(this.s);
+    this.live = count(this.s.subarray(0, N));
   }
   tick() {
     if (!this.live) return;
     this.step++;
     if (this.stable) return;
+    if (this.pulsed) return pulse(this);
     const a = this.s,
       b = this.next;
     let changed = false;
@@ -131,9 +255,14 @@ export class Colony {
     for (const i of ids)
       if (this.s[i]) {
         this.s[i] = 0;
+        if (this.pulsed) this.s[i + N] = this.s[i + 2 * N] = 0;
         removed++;
       }
     this.live -= removed;
+    if (this.pulsed)
+      this.firing = this.s
+        .subarray(N, N * 2)
+        .reduce((k, v) => k + Number(v >= 205), 0);
     this.stable = false;
     return removed;
   }
@@ -147,6 +276,27 @@ export class Run {
     this.active = new Set();
     this.recovered = 0;
     this.cursor = 0;
+  }
+  restore(snapshot, bytes) {
+    if (
+      this.c.s.length !== bytes.length ||
+      !Number.isSafeInteger(snapshot.step) ||
+      snapshot.step < 0
+    )
+      throw Error("invalid checkpoint");
+    this.c.s.set(bytes);
+    this.c.live = count(bytes.subarray(0, N));
+    this.c.step = snapshot.step;
+    this.cursor = snapshot.cursor;
+    this.hits = snapshot.hits;
+    this.history = snapshot.history;
+    this.active = new Set(this.hits.filter((h) => h.end === null));
+    this.recovered = this.hits.filter((h) => h.end > 0).length;
+    if (this.c.pulsed)
+      this.c.firing = bytes
+        .subarray(N, N * 2)
+        .reduce((n, v) => n + Number(v >= 205), 0);
+    this.c.changed = snapshot.changed || 0;
   }
   advance(events, end, skip = 0) {
     const c = this.c;
@@ -198,9 +348,23 @@ export class Run {
         c.step = Math.min(end, events[this.cursor]?.step ?? end);
       else c.tick();
     }
+    // Downsample older graph points only. The journal and full state stay lossless.
+    if (this.history.length > 4096) {
+      const first = this.history.slice(0, -2048);
+      const extrema = [];
+      for (let i = 0; i < first.length; i += 4) {
+        const span = first.slice(i, i + 4).sort((a, b) => a[1] - b[1]);
+        extrema.push(...[span[0], span.at(-1)].sort((a, b) => a[0] - b[0]));
+      }
+      this.history = [...extrema, ...this.history.slice(-2048)];
+    }
     const start = this.hits[0]?.step ?? c.step;
     return {
       s: c.s,
+      changed: c.changed || 0,
+      firing: c.firing || 0,
+      births: c.births || 0,
+      losses: c.losses || 0,
       step: c.step,
       live: c.live,
       recovered: this.recovered,

@@ -1,12 +1,22 @@
 import { hash, W, H } from "./engine.js";
 export const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)];
-export const isStatic = document.documentElement.hasAttribute("data-pages");
-const base = isStatic
-  ? new URL(".", import.meta.url).pathname.slice(0, -1)
-  : "";
+const pages = document.documentElement.hasAttribute("data-pages");
+const service =
+  document.querySelector('meta[name="cellwork-service"]')?.content || "";
+export const isStatic = pages && !service;
+const base = pages ? new URL(".", import.meta.url).pathname.slice(0, -1) : "";
 export function site(url) {
-  if (!isStatic || !url.startsWith("/")) return url;
+  if (!pages || !url.startsWith("/")) return url;
+  const dynamic = url.match(/^\/generations\/(\d+)(\/replay)?(\?.*)?$/);
+  if (dynamic)
+    return (
+      base +
+      (dynamic[2] ? "/replay/" : "/generations/") +
+      "?run=" +
+      dynamic[1] +
+      (dynamic[3] ? "&" + dynamic[3].slice(1) : "")
+    );
   const route = url.replace(
     /^\/(methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
     "/$1/",
@@ -14,7 +24,15 @@ export function site(url) {
   return base + route;
 }
 export const q = new URLSearchParams(location.search),
-  path = location.pathname.slice(base.length).replace(/\/$/, "") || "/";
+  pathname = location.pathname.slice(base.length).replace(/\/$/, "") || "/",
+  path =
+    pages &&
+    /^(\/generations|\/replay)$/.test(pathname) &&
+    /^[1-9][0-9]{0,8}$/.test(q.get("run") || "")
+      ? "/generations/" +
+        q.get("run") +
+        (pathname === "/replay" ? "/replay" : "")
+      : pathname;
 export const zh = localStorage.getItem("language") === "zh",
   t = (en, cn) => (zh ? cn : en);
 export const fmt = (v) => Number(v).toLocaleString("en-US"),
@@ -86,16 +104,19 @@ export async function get(url, body) {
     if (!body && url === "/api/identity") return get("/links.json");
     throw Error("offline");
   }
-  const r = await fetch(site(url), {
-    signal: AbortSignal.timeout(12000),
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {}),
-  });
+  const r = await fetch(
+    service && url.startsWith("/api/") ? service + url : site(url),
+    {
+      signal: AbortSignal.timeout(12000),
+      ...(body
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }
+        : {}),
+    },
+  );
   const j = await r.json();
   if (!r.ok) throw Error(j.error);
   return j;
@@ -103,7 +124,16 @@ export async function get(url, body) {
 let worker,
   id = 0;
 const pending = new Map();
-export function compute(model, events, step, skip = 0, verify = false) {
+export function compute(
+  model,
+  events,
+  step,
+  skip = 0,
+  verify = false,
+  fast = false,
+  snapshot = null,
+  scope = "",
+) {
   if (!worker) {
     worker = new Worker(site("/worker.js"), { type: "module" });
     worker.onmessage = ({ data }) => {
@@ -121,63 +151,89 @@ export function compute(model, events, step, skip = 0, verify = false) {
   }
   return new Promise((resolve, reject) => {
     pending.set(++id, [resolve, reject]);
-    worker.postMessage({ id, model, events, step, skip, verify });
+    worker.postMessage({
+      id,
+      model,
+      events,
+      step,
+      skip,
+      verify,
+      fast,
+      snapshot,
+      scope,
+    });
   });
 }
 export const manifest = () => get("/models.json");
-export async function load(id = "cw1", sha) {
+export async function load(id = "cw3", sha) {
   const expected = (await manifest()).models.find((m) => m.id === id)?.sha;
   if (!expected || (sha && sha !== expected)) throw Error("hash");
   const model = await get("/" + id + ".json");
   if ((await hash(JSON.stringify(model))) !== expected) throw Error("hash");
   return model;
 }
+const colors = Array.from({ length: 256 }, (_, a) => {
+  const ramp = [
+    [82, 28, 5],
+    [156, 53, 5],
+    [223, 82, 9],
+    [247, 130, 17],
+    [255, 175, 39],
+    [255, 227, 144],
+    [255, 249, 213],
+  ];
+  const z = (a / 255) * (ramp.length - 1),
+    i = Math.min(ramp.length - 2, Math.floor(z));
+  return (
+    "rgb(" +
+    ramp[i]
+      .map((c, j) => Math.round(c + (ramp[i + 1][j] - c) * (z - i)))
+      .join(",") +
+    ")"
+  );
+});
 export function render(canvas, s, rect = null, diff = null) {
-  const ctx = canvas.getContext("2d");
-  const narrow = canvas.clientWidth < 550;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = "#000";
-  ctx.fillRect(0, 0, 1600, 960);
-  ctx.fillStyle = "#393939";
-  for (let y = 2; y < H; y += 4)
-    for (let x = 2; x < W; x += 4) ctx.fillRect(x * 10, y * 10, 2, 2);
-  for (let i = 0; i < s.length; i++) {
-    if (diff ? s[i] === diff[i] : !s[i]) continue;
-    ctx.fillStyle = diff && diff[i] > s[i] ? "#f2f0e9" : "#f7931a";
-    ctx.fillRect(
-      (i % W) * 10,
-      Math.floor(i / W) * 10,
-      narrow ? 10 : 9.2,
-      narrow ? 10 : 9.2,
+  const ctx = canvas.getContext("2d"),
+    n = W * H,
+    active = s.length === n * 3;
+  ctx.clearRect(0, 0, 1600, 960);
+  for (let i = 0; i < n; i++) {
+    const value = s[i];
+    if (
+      diff
+        ? value === diff[i] &&
+          (!active ||
+            (s[i + n] === diff[i + n] && s[i + 2 * n] === diff[i + 2 * n]))
+        : !value
+    )
+      continue;
+    const pulse = active ? s[i + n] : 0,
+      rest = active ? s[i + 2 * n] : 0;
+    const brightness = Math.min(
+      255,
+      Math.max(5, Math.floor(38 + value * 0.46 + pulse * 0.67 - rest * 0.16)),
     );
+    ctx.fillStyle = diff
+      ? diff[i] === value
+        ? "#8d929b"
+        : diff[i] > value
+          ? "#fff"
+          : "#f7931a"
+      : colors[brightness];
+    const size = active
+      ? Math.min(9.7, 5.8 + value * 0.012 + pulse * 0.008)
+      : 9;
+    const pad = (10 - size) / 2;
+    ctx.fillRect((i % W) * 10 + pad, Math.floor(i / W) * 10 + pad, size, size);
   }
-  ctx.strokeStyle = "#858581";
-  ctx.lineWidth = 2;
-  for (const [x, y] of [
-    [50, 50],
-    [1550, 50],
-    [1550, 910],
-  ]) {
-    ctx.beginPath();
-    ctx.moveTo(x - 10, y);
-    ctx.lineTo(x + 10, y);
-    ctx.moveTo(x, y - 10);
-    ctx.lineTo(x, y + 10);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#ddd";
-  ctx.font = (narrow ? "46" : "26") + "px Consolas, monospace";
-  ctx.fillText(t("16 cells", "16 格"), 48, 884);
-  ctx.fillRect(48, 904, 160, 2);
-  for (const x of [48, 208]) ctx.fillRect(x, 899, 2, 12);
   if (rect) {
-    const args = [rect.x * 10, rect.y * 10, rect.size * 10, rect.size * 10];
+    const box = [rect.x * 10, rect.y * 10, rect.size * 10, rect.size * 10];
     ctx.fillStyle = "#0008";
-    ctx.fillRect(...args);
+    ctx.fillRect(...box);
     ctx.strokeStyle = "#fff";
-    ctx.lineWidth = 4;
-    ctx.setLineDash([9, 7]);
-    ctx.strokeRect(...args);
+    ctx.lineWidth = 3;
+    ctx.setLineDash([9, 6]);
+    ctx.strokeRect(...box);
     ctx.setLineDash([]);
   }
 }
@@ -262,13 +318,21 @@ function sameCounts(events, hits) {
   const counts = new Map(hits.map((h) => [h.seq, h.removed]));
   return events.every((e) => (counts.get(e.seq) || 0) === e.removed);
 }
-export async function checked(g, m) {
+export async function checked(g, m, fast = false) {
   if (
     g.count !== g.events.length ||
     g.events.some((e) => e.generation !== g.id)
   )
     throw Error("gap");
-  const r = await compute(m, g.events, g.step, 0, true);
+  const r = await compute(
+    m,
+    g.events,
+    g.step,
+    0,
+    true,
+    fast,
+    fast ? g.snapshot : null,
+  );
   if (
     r.digest !== g.digest ||
     r.stateHash !== g.stateHash ||

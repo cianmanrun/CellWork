@@ -5,6 +5,7 @@ for (const { id } of JSON.parse(fs.readFileSync("public/models.json")).models)
   model(id);
 for (const file of [
   "server.js",
+  "anchor.js",
   "rpc.js",
   "ledger.js",
   ...fs

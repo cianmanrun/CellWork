@@ -35,6 +35,7 @@ import {
   manifest,
   esc,
 } from "./ui.js";
+import { assay, mountAssay } from "./assay.js";
 import { Colony, indices, hash, validate, N, features } from "./engine.js";
 const cp = t("Copy link", "复制链接"),
   verifyTitle = t("Verify a run", "核验实验"),
@@ -43,8 +44,8 @@ const cp = t("Copy link", "复制链接"),
   steps = t(" steps", " 步");
 const empty = isStatic
   ? t(
-      "This edition runs in your browser. The shared ledger is offline. Compare both models below.",
-      "此版本在浏览器内运行。公共账本未接入，可在下方比较两个模型。",
+      "This edition runs in your browser. The shared ledger is offline. Compare the models below.",
+      "此版本在浏览器内运行。公共账本未接入，可在下方比较不同模型。",
     )
   : t(
       "The first shared run hasn’t started. Try a local run while you wait.",
@@ -52,6 +53,23 @@ const empty = isStatic
     );
 export async function archive() {
   const runs = await get("/api/runs");
+  const choices = (await manifest()).models
+    .map((m) => m.id)
+    .filter((v) => /^cw[0-9]+$/.test(v))
+    .reverse();
+  const options = (index) =>
+    choices
+      .map(
+        (id, i) =>
+          '<option value="' +
+          id +
+          '" ' +
+          (i === index ? "selected" : "") +
+          ">" +
+          id.toUpperCase() +
+          "</option>",
+      )
+      .join("");
   main(
     title(
       t("Generations", "世代"),
@@ -61,9 +79,9 @@ export async function archive() {
       ),
     ) +
       `<div class="row"><label for="filter">${t("Shared records", "共享记录")}</label><select id="filter"><option>${t("All runs", "全部")}</option><option>${t("Active", "进行中")}</option><option>${t("Ended", "已结束")}</option></select></div>
- <div id="records"></div><section><h2>${t("Compare two models", "比较两个模型")}</h2><p>${t("Run two weight sets on the same grid with identical cuts. CW2 used two CW1 damage states during training. The held-out cut was not used.", "在同一网格上对两套权重执行完全相同的擦除。CW2 训练使用了 CW1 的两个受损状态，未用留出测试中的擦法。")}</p>
+ <div id="records"></div>${assay()}<section><h2>${t("Compare two models", "比较两个模型")}</h2><p>${t("Replay identical cuts across rule families. CW3 learns from CW2 injuries. Compare survival and wound closure, not brightness.", "在同一网格上重放相同损伤。CW3 从 CW2 的受损状态学习。比较存活和伤口修复，亮度不代表强弱。")}</p>
  <div class="controls"><select id="sample" aria-label="${t("Damage series", "损伤序列")}"><option>${t("Held-out stroke", "留出测试")}</option><option>${t("Training strokes", "训练样本")}</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
- <select id="left" aria-label="A"><option>cw1</option><option>cw2</option></select><select id="right" aria-label="B"><option>cw2</option><option>cw1</option></select>${btn("compare", t("Run comparison", "运行对比"), "primary")}</div><div id="results" class="pair"></div></section>`,
+ <select id="left" aria-label="A">${options(1)}</select><select id="right" aria-label="B">${options(0)}</select>${btn("compare", t("Run comparison", "运行对比"), "primary")}</div><div id="results" class="pair"></div></section>`,
   );
   function list() {
     const f = $("#filter").selectedIndex;
@@ -81,12 +99,15 @@ export async function archive() {
     all("[data-id]").forEach(
       (b) =>
         (b.onclick = () =>
-          copy(location.origin + "/generations/" + b.dataset.id)),
+          copy(location.origin + site("/generations/" + b.dataset.id))),
     );
   }
   $("#filter").closest(".row").hidden = isStatic;
   $("#filter").onchange = list;
   list();
+  mountAssay().catch(() =>
+    notice(t("Paired experiment unavailable", "配对实验暂不可用")),
+  );
   on("compare", async () => {
     try {
       const data = await manifest(),
@@ -134,6 +155,8 @@ export async function replay(id) {
       size,
     }));
     validate(events, end);
+    if (end > 1_000_000 || events.length > 5000)
+      throw Error("Shared file too large");
   }
   let at = Math.max(0, Math.min(end, Math.floor(+q.get("step") || 0))),
     seq = Number(q.get("event") || 0),
@@ -150,7 +173,7 @@ export async function replay(id) {
  <div class="controls"><button class="mobile" id="switch">${t("Switch view", "切换视图")}</button></div>
  <div id="pair" data-view="a" class="pair"><figure>${grid("a")}${cap(2, a, "A")}<output id="ra"></output></figure><figure>${grid("b")}${cap(3, b, "B")}<output id="rb"></output></figure></div>
  <div class="controls">${btn("play", "", "primary") + btn("prev", "−1") + btn("next", "+1")}<select id="speed" aria-label="${t("Speed", "速度")}"><option>1×</option><option>2×</option><option>4×</option><option>16×</option></select>${btn("align", t("Go to stroke", "定位擦除")) + btn("diff", t("Difference map", "差异图"))}<output id="pos"></output></div>
- ${timeline}<p id="delta"></p><p>${t("Only A follows the full record. B assumes all later actions would still occur at their original positions and steps. The difference map shows higher signal in B in orange and higher signal in A in white.", "只有 A 遵循完整记录。B 假设后续操作仍在原位置、原步数发生。差异图中橙色表示 B 的信号更强，白色表示 A 的信号更强。")}</p>
+ ${timeline}<p id="delta"></p><p>${t("Only A follows the full record. B assumes all later actions would still occur at their original positions and steps. Orange marks more resource in B, white more in A. Gray marks equal resource with different excitation or recovery debt.", "只有 A 遵循完整记录。B 假设后续操作仍在原位置、原步数发生。橙色表示 B 的资源更多，白色表示 A 的资源更多。灰色表示资源相同，但兴奋或恢复负荷不同。")}</p>
  ${link(id ? "/generations/" + id : "/?local", t("Back to experiment", "返回实验"))}`,
   );
   const full = await compute(model, events, end);
@@ -197,7 +220,18 @@ export async function replay(id) {
         (r.live - l.live) +
         " · " +
         t("Unequal states ", "状态不同的位置 ") +
-        r.s.reduce((n, v, i) => n + (v !== l.s[i]), 0),
+        r.s
+          .subarray(0, N)
+          .reduce(
+            (n, v, i) =>
+              n +
+              Number(
+                v !== l.s[i] ||
+                  r.s[N + i] !== l.s[N + i] ||
+                  r.s[2 * N + i] !== l.s[2 * N + i],
+              ),
+            0,
+          ),
     );
     $("#timeline").value = at;
     $("#align").disabled = !seq;
@@ -207,7 +241,7 @@ export async function replay(id) {
     history.replaceState(
       null,
       "",
-      site(path) + "?step=" + at + "&event=" + seq + location.hash,
+      site(path + "?step=" + at + "&event=" + seq) + location.hash,
     );
     if (at === end) pause();
   }
@@ -277,15 +311,15 @@ export async function methods() {
         "在 " +
           paper +
           " 中，每个细胞只读取自身和八个邻居。CellWork 采用相同的局部范围，但学习任务不同。点击下图，数字表示内部信号，橙色表示信号大于零。单步观察中心值如何变化。",
-        `<div class="pair"><figure>${grid("lab", true)}${cap(4, t("An independent copy", "独立副本"), "CW1")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", t("Single step", "单步")) + btn("grow", t("Run 32 steps", "运行 32 步")) + btn("hole", t("Punch hole", "打孔")) + btn("half", t("Cut in half", "切半")) + btn("reset", t("Reset", "重置"))}</div>`,
+        `<div class="pair"><figure>${grid("lab", true)}${cap(4, t("An independent copy", "独立副本"), "CW3")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", t("Single step", "单步")) + btn("grow", t("Run 32 steps", "运行 32 步")) + btn("hole", t("Punch hole", "打孔")) + btn("half", t("Cut in half", "切半")) + btn("reset", t("Reset", "重置"))}</div>`,
       ) +
       text(
         "damage",
         t("Why might a gap close?", "缺口为什么可能合上？"),
-        "Each position carries one unsigned byte. The seed at (80, 48) starts at 255. A five-unit ReLU network reads a neighbor count, fixed local resistance and direction class. It predicts a propagation cost. Each step keeps the largest of the current value and either neighboring maximum minus its cost. A cut sets every affected byte to zero. Remaining cells may refill the gap. Try the " +
+        "CW3 gives each cell three bytes of state. Its resource feeds nearby growth. Excitation consumes extra resource and produces a refractory debt that inhibits the next pulse. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and debt. It predicts transmission cost and firing drive. A cut clears all three channels. Try the " +
           demo +
           " for a different learned repair task.",
-        "每个位置保存一个无符号字节。种子位于 (80, 48)，初始信号为 255。五个 ReLU 单元读取邻居数量、固定局部阻力和方向类别，预测传播代价。每步取原值、直邻最大值减代价、斜邻最大值减代价三者中的最大值。擦除将选区字节全部清零。剩余细胞可能填补缺口。也可以尝试另一种学习修复的" +
+        "CW3 每个位置保存三通道状态。资源供给生长，兴奋消耗更多资源并产生抑制再次兴奋的恢复负荷。经过训练的 4–12–2 ReLU 网络读取活邻居数、局部阻力、兴奋邻居数和恢复负荷，预测传播代价和兴奋驱动。擦除清空三个通道。也可以尝试另一种学习修复的" +
           demo +
           "。",
       ) +
@@ -293,15 +327,15 @@ export async function methods() {
         "recovery",
         t("What counts as recovery?", "怎样才算恢复？"),
         rule +
-          " The denominator includes only positions alive immediately before the cut. A new effective cut that overlaps them interrupts an unfinished measurement. Regaining population does not prove the same signal pattern returned. No living cells ends the run permanently. Cells persist between strokes, so a stable colony does not age into extinction.",
+          " The denominator includes only positions alive immediately before the cut. A new effective cut that overlaps them interrupts an unfinished measurement. Regaining population does not prove the same signal pattern returned. No living cells ends the run permanently. A cell lives only while its resource exceeds zero. At 233 or above it retains its resource. Removing every such core cell can cause delayed collapse even after a wound closes.",
         rule +
-          " 分母只包含擦除前仍存活的选中位置。新有效损伤覆盖这些位置时，中断未结束的测量。数量恢复不代表信号分布完全恢复。没有活细胞时这一代永久结束。无擦除时信号不会衰减，稳定的细胞群不会自然老死。",
+          " 分母只包含擦除前仍存活的选中位置。新有效损伤覆盖这些位置时，中断未结束的测量。数量恢复不代表信号分布完全恢复。没有活细胞时这一代永久结束。资源大于零时细胞存活，达到 233 的核心细胞保留资源。即使伤口已合上，失去全部核心仍可能导致延迟全灭。",
       ) +
       text(
         "replay",
         t("How can everyone reproduce a run?", "所有人如何复现同一代？"),
-        "The seed and integer Q8 weights define a deterministic rule. A fixed seed produces the resistance field once. There are no random draws during growth. Update the whole grid, then erase in sequence order. Local time is 125 ms per step, sandbox time defaults to 250 ms. Solana uses finalized slot offsets from initialization plus one. Slot durations are estimates. After reconnecting, clients replay the missing records and compare SHA-256 digests before enabling edits.",
-        "种子和 Q8 整数权重确定演算规则。固定种子生成一次阻力场，生长中不抽取随机数。先整网更新，再按序号擦除。本地每步 125 毫秒，沙盒默认 250 毫秒。Solana 使用最终确认槽位与初始化槽位之差加一。槽位时长为估计值。重连后客户端重放缺失记录并核对 SHA-256 摘要，再开放操作。",
+        "The seed and integer Q10 weights define a deterministic rule. A fixed seed produces the resistance field once. There are no random draws during growth. Update the whole grid, then erase in sequence order. Local time is 65 ms per step, sandbox time defaults to 250 ms. Solana uses finalized slot offsets from initialization plus one. Slot durations are estimates. After reconnecting, clients replay the missing records and compare SHA-256 digests before enabling edits.",
+        "种子和 Q10 整数权重确定演算规则。固定种子生成一次阻力场，生长中不抽取随机数。先整网更新，再按序号擦除。本地每步 65 毫秒，沙盒默认 250 毫秒。Solana 使用最终确认槽位与初始化槽位之差加一。槽位时长为估计值。重连后客户端重放缺失记录并核对 SHA-256 摘要，再开放操作。",
         "<p>" +
           t(
             "A Bitcoin inscription can preserve weights, initialization and rule source. Solana can order erasures. The browser computes the grid. A sandbox record makes neither chain claim. Inspect the source for each run.",
@@ -317,8 +351,8 @@ export async function methods() {
           "Can the next model survive the same damage?",
           "下一版能挺过同样的损伤吗？",
         ),
-        "CW1 fits a readout on 4,000 generated local transport examples. CW2 additionally learns from two living, damaged CW1 states at steps 48 and 52. These are controlled training runs. Their boundaries are sampled more often and assigned a lower target cost. A separate cut at step 55 tests generalization. Larger colonies alone do not establish better repair.",
-        "CW1 用 4,000 条生成的局部传播样本拟合输出层。CW2 还从 CW1 第 48 和 52 步受损但仍存活的状态学习。这些状态来自受控训练。受损边缘的样本被重复采样，目标传播代价更低。第 55 步的另一种擦法用于留出测试。更大的细胞群本身不代表修复能力更强。",
+        "CW3 trains all network weights on local transport and activation targets, including the edges of two damaged CW2 states. CW1 fits a readout on 4,000 generated local transport examples. CW2 additionally learns from two living, damaged CW1 states at steps 48 and 52. These are controlled training runs. Their boundaries are sampled more often and assigned a lower target cost. A separate cut at step 55 tests generalization. Larger colonies alone do not establish better repair.",
+        "CW3 使用局部传播和激活目标训练全部网络权重，包含两次 CW2 受损边界样本。CW1 用 4,000 条生成的局部传播样本拟合输出层。CW2 还从 CW1 第 48 和 52 步受损但仍存活的状态学习。这些状态来自受控训练。受损边缘的样本被重复采样，目标传播代价更低。第 55 步的另一种擦法用于留出测试。更大的细胞群本身不代表修复能力更强。",
         link("/generations", t("Compare models", "比较模型")),
       ),
   );
@@ -369,7 +403,13 @@ export async function methods() {
         f.n +
         "/8 · " +
         t("Resistance ", "阻力 ") +
-        c.env[y * 160 + x],
+        c.env[y * 160 + x] +
+        " · " +
+        t("Excitation ", "兴奋 ") +
+        c.s[N + y * 160 + x] +
+        " · " +
+        t("Debt ", "恢复负荷 ") +
+        c.s[2 * N + y * 160 + x],
     );
   }
   canvas.onclick = (e) => {
@@ -430,7 +470,7 @@ export async function verify() {
   );
   const panel = $("#evidence");
   async function show(g) {
-    const m = await load(g?.model || "cw1"),
+    const m = await load(g?.model || "cw3"),
       sha = await hash(JSON.stringify(m)),
       seed = new Colony(m);
     const data = g || {
@@ -460,7 +500,7 @@ export async function verify() {
           "No verified public inscription is associated with this model. The source above is distributed with this site.",
           "此模型尚无经过核实的公开铭文。上述源码随本站分发。",
         );
-    panel.innerHTML = `<section class="split"><div><div class="label">01 / ${t("Source", "来源")}</div><h2>${m.version.toUpperCase()} · ${net}</h2><p>${t("Weights and initialization", "权重与初始条件")} · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link("/engine.js", m.rule)}</p>${tag(sha)}<p>${t("Initial state", "初始状态")} · 15,360 B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", t("Training manifest", "训练清单"))}</div></section>`;
+    panel.innerHTML = `<section class="split"><div><div class="label">01 / ${t("Source", "来源")}</div><h2>${m.version.toUpperCase()} · ${net}</h2><p>${t("Weights and initialization", "权重与初始条件")} · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link("/engine.js", m.rule)}</p>${tag(sha)}<p>${t("Initial state", "初始状态")} · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", t("Training manifest", "训练清单"))}</div></section>`;
     if (!g) {
       panel.insertAdjacentHTML(
         "beforeend",
@@ -473,7 +513,9 @@ export async function verify() {
       );
       return;
     }
-    const sol = ["devnet", "testnet", "mainnet-beta"].includes(g.network);
+    const validator = g.network === "local" && !!g.config?.init;
+    const sol =
+      validator || ["devnet", "testnet", "mainnet-beta"].includes(g.network);
     panel.insertAdjacentHTML(
       "beforeend",
       `<section><div class="label">03 / ${t("Event ledger", "事件账本")}</div><h3>${net} · ${stepText(Number(g.step))}</h3>${sol ? tag(g.config.program) : "<p>" + t("Offchain run. No Solana transaction.", "链下实验，没有 Solana 交易。") + "</p>"}<div id="events"></div></section><section><div class="label">04 / SHA-256</div>${t("Expected from record", "记录中的期望值")}${tag(g.digest)}<div class="controls">${btn("check", t("Recompute locally", "本地复算"), "primary") + btn("download", t("Download run data", "下载实验数据"))}</div><p id="result">${t("Not checked", "尚未核验")}</p><div class="controls"><label for="checkpoint">${t("Inspect step", "检查步数")}</label><input type="number" min="0" max="${Number(g.step)}" id="checkpoint" value="${Number(g.step)}">${btn("inspect", t("Compute step digest", "计算此步摘要"))}</div><code id="partial" class="hash"></code></section>`,
@@ -496,13 +538,15 @@ export async function verify() {
             Number(e.size) +
             "</code>" +
             (sol
-              ? link(
-                  "https://explorer.solana.com/tx/" +
-                    encodeURIComponent(e.tx) +
-                    "?cluster=" +
-                    g.network,
-                  esc(e.tx),
-                ) +
+              ? (validator
+                  ? esc(e.tx)
+                  : link(
+                      "https://explorer.solana.com/tx/" +
+                        encodeURIComponent(e.tx) +
+                        "?cluster=" +
+                        g.network,
+                      esc(e.tx),
+                    )) +
                 " · " +
                 t("Slot ", "槽位 ") +
                 Number(e.slot) +
@@ -580,7 +624,7 @@ export async function verify() {
         ? Number(v)
         : (await get("/api/find?tx=" + encodeURIComponent(v))).id;
       await show(await get("/api/runs/" + id));
-      history.replaceState(null, "", "/verify?id=" + id);
+      history.replaceState(null, "", site("/verify?id=" + id));
     } catch {
       fail();
     }

@@ -123,7 +123,12 @@ fs.writeFileSync(
   "public/models.json",
   JSON.stringify(
     {
-      models,
+      models: models.concat(
+        (fs.existsSync("public/models.json")
+          ? JSON.parse(fs.readFileSync("public/models.json")).models
+          : []
+        ).filter((m) => !["cw1", "cw2", "cw3"].includes(m.id)),
+      ),
       trainEvents,
       holdout: [{ seq: 1, x: 88, y: 45, size: 8, step: 55 }],
       samples: await Promise.all(damage.map((c) => hash(c.s))),

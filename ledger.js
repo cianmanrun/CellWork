@@ -59,11 +59,26 @@ export class Ledger {
       .prepare("SELECT * FROM checkpoints WHERE generation=?")
       .get(row.id);
     this.run = new Run(this.model);
-    const step = row.stop ?? cp?.step ?? 0;
+    const cached = db
+      .prepare("SELECT * FROM resume_state WHERE generation=?")
+      .get(row.id);
+    this.savedAt = 0;
+    if (
+      cached &&
+      cached.step === (cp?.step ?? -1) &&
+      sha(cached.data) === cached.checksum
+    ) {
+      const snapshot = JSON.parse(cached.data);
+      this.run.restore(snapshot, Buffer.from(snapshot.bytes, "base64"));
+      this.savedAt = cached.step;
+    }
+    const step = cp?.step ?? row.stop ?? 0;
     validate(this.events, step);
     this.result = this.run.advance(this.events, step);
     if (cp && (cp.n !== this.events.length || cp.digest !== this.digest()))
       throw Error("checkpoint");
+    if (row.stop !== null && row.stop > step)
+      this.result = this.run.advance(this.events, row.stop);
     this.synced = row.network === "sandbox" || row.stop !== null;
     this.last = Date.now();
   }
@@ -77,6 +92,32 @@ export class Ledger {
       ]),
     );
   }
+  checkpoint() {
+    const s = this.result;
+    const data = JSON.stringify({
+      step: s.step,
+      cursor: this.run.cursor,
+      bytes: Buffer.from(s.s).toString("base64"),
+      hits: s.hits,
+      history: s.history,
+      changed: s.changed,
+    });
+    this.db
+      .prepare("INSERT OR REPLACE INTO resume_state VALUES(?,?,?,?)")
+      .run(this.g.id, s.step, data, sha(data));
+    this.db
+      .prepare("INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?)")
+      .run(this.g.id, s.step, this.events.length, this.digest());
+    this.savedAt = s.step;
+  }
+  finish() {
+    if (this.result.live) return;
+    this.db
+      .prepare("UPDATE generations SET stop=?,reason='extinct' WHERE id=?")
+      .run(this.result.step, this.g.id);
+    this.g.stop = this.result.step;
+    this.g.reason = "extinct";
+  }
   apply(added, step) {
     if (this.g.stop !== null) return;
     if (step < this.result.step || added.some((e) => e.step < this.result.step))
@@ -87,12 +128,30 @@ export class Ledger {
     const db = this.db,
       g = this.g;
     if (!added.length) {
+      const oldStep = this.result.step,
+        oldSaved = this.savedAt;
       this.result = this.run.advance(log, step);
+      if (this.result.step - this.savedAt >= 256 || !this.result.live) {
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          this.finish();
+          this.checkpoint();
+          db.exec("COMMIT");
+        } catch (err) {
+          db.exec("ROLLBACK");
+          this.run = new Run(this.model);
+          this.result = this.run.advance(this.events, oldStep);
+          this.savedAt = oldSaved;
+          this.g.stop = this.g.reason = null;
+          throw err;
+        }
+      }
       return;
     }
     db.exec("BEGIN IMMEDIATE");
     const previous = this.events,
-      oldStep = this.result.step;
+      oldStep = this.result.step,
+      oldSaved = this.savedAt;
     try {
       for (const e of added) {
         const before = this.run.advance(this.events, e.step);
@@ -109,27 +168,15 @@ export class Ledger {
         );
       }
       this.result = this.run.advance(this.events, step);
-      if (!this.result.live) {
-        g.stop = this.result.step;
-        g.reason = "extinct";
-        db.prepare("UPDATE generations SET stop=?,reason=? WHERE id=?").run(
-          g.stop,
-          g.reason,
-          g.id,
-        );
-      }
-      db.prepare("INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?)").run(
-        g.id,
-        this.result.step,
-        this.events.length,
-        this.digest(),
-      );
+      this.finish();
+      this.checkpoint();
       db.exec("COMMIT");
     } catch (err) {
       db.exec("ROLLBACK");
       this.events = previous;
       this.run = new Run(this.model);
       this.result = this.run.advance(previous, oldStep);
+      this.savedAt = oldSaved;
       g.stop = g.reason = null;
       throw err;
     }
@@ -219,9 +266,21 @@ export class Ledger {
       last: this.g.network === "sandbox" ? Date.now() : this.last,
     };
   }
-  export(from = 0) {
+  export(from = 0, fast = false) {
+    this.tick();
+    const cache =
+      fast && this.savedAt > 256
+        ? this.db
+            .prepare(
+              "SELECT data,checksum FROM resume_state WHERE generation=?",
+            )
+            .get(this.g.id)
+        : null;
     return {
       ...this.summary(),
+      ...(cache && sha(cache.data) === cache.checksum
+        ? { snapshot: JSON.parse(cache.data) }
+        : {}),
       digest: this.digest(),
       stateHash: sha(this.result.s),
       events: this.events.slice(from),

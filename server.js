@@ -9,7 +9,7 @@ const env = process.env,
 const root = env.STATIC_ROOT === "dist" ? "dist/public" : "public";
 const db = database();
 if (env.SANDBOX === "1" && !db.prepare("SELECT 1 FROM generations").get())
-  create(db, 1, "cw1");
+  create(db, 1, "cw3");
 const records = db
   .prepare("SELECT * FROM generations ORDER BY id DESC")
   .all()
@@ -19,8 +19,14 @@ const current = records[0],
 if (current?.g.network === "sandbox" && host !== "127.0.0.1")
   throw Error("Sandbox is loopback only");
 if (current) {
+  if (current.g.network === "mainnet-beta" || current.g.config.init) {
+    const { verifyAnchor } = await import("./anchor.js");
+    await verifyAnchor(current.g);
+  }
   current.poll();
-  setInterval(() => current.poll(), 2400);
+  if (current.g.network === "sandbox")
+    setInterval(() => current.tick(), current.g.config.tick);
+  else setInterval(() => current.poll(), 2400);
 }
 setInterval(() => rate.clear(), 60000).unref();
 const mime = {
@@ -30,6 +36,7 @@ const mime = {
   json: "application/json",
   svg: "image/svg+xml",
   png: "image/png",
+  woff2: "font/woff2",
 };
 const src = fs.readFileSync(root + "/index.html", "utf8");
 const files = new Map();
@@ -41,6 +48,17 @@ for (const name of fs.readdirSync(root, { recursive: true })) {
   );
 }
 const server = http.createServer(async (req, res) => {
+  if (env.CLIENT_ORIGIN && req.headers.origin === env.CLIENT_ORIGIN) {
+    res.setHeader("Access-Control-Allow-Origin", env.CLIENT_ORIGIN);
+    res.setHeader("Access-Control-Allow-Headers", "content-type");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Vary", "Origin");
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+  }
   const reply = (status, data, type = "json") => {
     res.writeHead(status, {
       "Content-Type": mime[type] + "; charset=utf-8",
@@ -69,6 +87,17 @@ const server = http.createServer(async (req, res) => {
       rate.set(key, n);
       if (n > 600 || rate.size > 100000) return reply(429, { error: "rate" });
       if (req.method === "GET") {
+        if (path === "/api/health") {
+          const ok = !current || current.g.stop !== null || current.available();
+          return reply(ok ? 200 : 503, {
+            status: ok ? "ok" : "stale",
+            generation: current?.g.id ?? null,
+            network: current?.g.network ?? null,
+            step: current?.result.step ?? null,
+            events: current?.events.length ?? 0,
+            reason: current?.error ?? null,
+          });
+        }
         if (path === "/api/identity")
           return reply(
             200,
@@ -88,7 +117,10 @@ const server = http.createServer(async (req, res) => {
         if (run)
           return reply(
             200,
-            run.export(Math.max(0, Number(q.get("from")) || 0)),
+            run.export(
+              Math.max(0, Number(q.get("from")) || 0),
+              q.get("resume") === "1",
+            ),
           );
         if (
           path === "/api/receipt" &&
@@ -119,8 +151,10 @@ const server = http.createServer(async (req, res) => {
         }
       } else if (current) {
         if (
-          req.headers.origin !==
-            (env.ORIGIN || "http://" + host + ":" + port) ||
+          !req.headers.origin ||
+          (req.headers.origin !== env.CLIENT_ORIGIN &&
+            req.headers.origin !==
+              (env.ORIGIN || "http://" + host + ":" + port)) ||
           req.headers["content-type"] !== "application/json"
         )
           return reply(403, { error: "origin" });

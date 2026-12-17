@@ -17,13 +17,21 @@ export async function rpc(method, ...params) {
   if (r.error) throw Error("rpc");
   return r.result;
 }
+export function pinnedGenesis(network) {
+  if (
+    network === "local" &&
+    /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.SOLANA_RPC || "")
+  )
+    return process.env.VALIDATOR_GENESIS;
+  return genesis[network];
+}
 export async function sync(g, events, call = rpc) {
   const { state, program, origin } = g.config;
   pub(state);
   pub(program);
   if (
-    !genesis[g.network] ||
-    (await call("getGenesisHash")) !== genesis[g.network]
+    !pinnedGenesis(g.network) ||
+    (await call("getGenesisHash")) !== pinnedGenesis(g.network)
   )
     throw Error("network");
   const { context, value } = await call("getAccountInfo", state, {

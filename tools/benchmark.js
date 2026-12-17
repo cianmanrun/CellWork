@@ -1,12 +1,12 @@
 import { model } from "../ledger.js";
 import { Run } from "../public/engine.js";
 const start = performance.now();
-const r = new Run(model("cw1")),
+const r = new Run(model("cw3")),
   log = [],
   times = [];
 for (let i = 1; i <= 1000; i++) {
   if (i % 20 === 0)
-    log.push({ seq: log.length + 1, step: i, x: 72, y: 40, size: 16 });
+    log.push({ seq: log.length + 1, step: i, x: 88, y: 40, size: 8 });
   const a = performance.now();
   r.advance(log, i);
   times.push(performance.now() - a);

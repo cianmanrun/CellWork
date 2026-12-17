@@ -52,6 +52,12 @@ $("header").innerHTML =
   (zh ? "current" : "") +
   '">中文</a></div>' +
   btn("menu", "☰");
+$("header").insertAdjacentHTML(
+  "beforeend",
+  '<a class="repo" aria-label="GitHub" href="https://github.com/cianmanrun/CellWork" target="_blank" rel="noopener noreferrer"><img src="' +
+    site("/brand/github.svg") +
+    '" width="19" height="19" alt="GitHub"></a>',
+);
 $("#menu").ariaLabel = t("Navigation", "导航");
 on("menu", () => {
   $("#menu").ariaExpanded = String($("header").classList.toggle("open"));

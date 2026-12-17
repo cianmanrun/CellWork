@@ -1,0 +1,105 @@
+import fs from "node:fs";
+import { createHash } from "node:crypto";
+import { decode, unpack } from "./public/wire.js";
+import { rpc, pinnedGenesis } from "./rpc.js";
+const sha = (data) => createHash("sha256").update(data).digest("hex");
+export function manifestText(model, id, network) {
+  const m = JSON.parse(fs.readFileSync("public/models.json")).models.find(
+    (row) => row.id === model,
+  );
+  if (
+    !m ||
+    sha(fs.readFileSync("public/" + model + ".json")) !== m.sha ||
+    !Number.isSafeInteger(id) ||
+    id < 1
+  )
+    throw Error("Unknown release");
+  const ref = JSON.parse(fs.readFileSync("public/inscriptions.json"))[model];
+  if (
+    network === "mainnet-beta" &&
+    (!ref ||
+      !/^[0-9a-f]{64}i[0-9]+$/.test(ref.id) ||
+      !/^[0-9a-f]{64}$/.test(ref.sha))
+  )
+    throw Error("Verified Bitcoin inscription required");
+  if (ref) {
+    const weights = JSON.parse(fs.readFileSync("public/" + model + ".json"));
+    const initial =
+      weights.rule === "excitable-v1"
+        ? "uint8[46080] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255"
+        : "uint8[15360] = 0; state[model.origin] = 255";
+    const bytes = JSON.stringify({
+      format: "cellwork/1",
+      model: weights,
+      initial,
+      source: fs.readFileSync("public/engine.js", "utf8"),
+    }).replace(
+      /[^\x00-\x7f]/g,
+      (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+    );
+    if (ref.sha !== sha(bytes) || ref.bytes !== Buffer.byteLength(bytes))
+      throw Error("Registered Bitcoin payload differs from current release");
+  }
+  return [
+    "cellwork/2",
+    id,
+    m.id,
+    m.sha,
+    sha(fs.readFileSync("public/engine.js")),
+    ref?.id || "uninscribed",
+    ref?.sha || "none",
+  ].join(":");
+}
+export async function verifyAnchor(g, call = rpc) {
+  const { state, program, init, origin } = g.config;
+  if (
+    !init ||
+    !pinnedGenesis(g.network) ||
+    (await call("getGenesisHash")) !== pinnedGenesis(g.network)
+  )
+    throw Error("untrusted network or missing initialization");
+  const account = await call("getAccountInfo", program, {
+    encoding: "base64",
+    commitment: "finalized",
+    dataSlice: { offset: 0, length: 0 },
+  });
+  if (!account?.value?.executable) throw Error("Program is not executable");
+  const tx = await call("getTransaction", init, {
+    encoding: "json",
+    commitment: "finalized",
+    maxSupportedTransactionVersion: 0,
+  });
+  if (
+    !tx?.meta ||
+    tx.meta.err ||
+    tx.slot !== origin ||
+    tx.transaction.signatures[0] !== init
+  )
+    throw Error("unconfirmed generation");
+  const {
+    accountKeys: keys,
+    instructions: ix,
+    header,
+  } = tx.transaction.message;
+  const start = ix.find(
+    (i) => keys[i.programIdIndex] === program && keys[i.accounts[0]] === state,
+  );
+  const memo = ix.find(
+    (i) =>
+      keys[i.programIdIndex] === "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+  );
+  if (!start || start.accounts[0] >= header.numRequiredSignatures || !memo)
+    throw Error("unsigned state or no commitment");
+  const e = unpack(start.data);
+  if (
+    e.generation !== g.id ||
+    e.seq ||
+    e.x ||
+    e.y ||
+    e.size ||
+    Buffer.from(decode(memo.data)).toString() !==
+      manifestText(g.model, g.id, g.network)
+  )
+    throw Error("release mismatch");
+  return true;
+}

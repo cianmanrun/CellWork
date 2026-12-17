@@ -4,7 +4,8 @@ onmessage = async ({ data: p }) => {
   try {
     const { model, events, step, skip = 0 } = p;
     validate(events, Math.max(step, events.at(-1)?.step || 0));
-    const key = model.version + "-" + skip;
+    const key =
+      (p.scope || "") + model.version + "-" + skip + (p.fast ? "-live" : "");
     let entry = cache.get(key);
     if (
       !entry ||
@@ -13,7 +14,19 @@ onmessage = async ({ data: p }) => {
       events[entry.run.cursor]?.step < entry.run.c.step
     ) {
       entry = { run: new Run(model) };
-      if (cache.size > 4) cache.clear();
+      if (
+        p.fast &&
+        p.snapshot &&
+        !skip &&
+        p.snapshot.step <= step &&
+        p.snapshot.cursor <= events.length
+      ) {
+        entry.run.restore(
+          p.snapshot,
+          Uint8Array.from(atob(p.snapshot.bytes), (a) => a.charCodeAt(0)),
+        );
+      }
+      if (cache.size >= 8) cache.delete(cache.keys().next().value);
       cache.set(key, entry);
     }
     const r = entry.run.advance(events, step, skip);

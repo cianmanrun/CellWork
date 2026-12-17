@@ -79,12 +79,12 @@ export function notice(msg) {
   clearTimeout(timeout);
   timeout = setTimeout(() => set("notice", ""), 4200);
 }
-export async function copy(url = location.href) {
+export async function copy(url = location.href, confirmation = "Link copied") {
   try {
     await navigator.clipboard.writeText(url);
-    notice("Link copied");
+    notice(confirmation);
   } catch {
-    prompt("Copy link", url);
+    prompt("Copy", url);
   }
 }
 export function save(filename, data) {
@@ -190,13 +190,33 @@ const colors = Array.from({ length: 256 }, (_, a) => {
     ")"
   );
 });
-export function render(canvas, s, rect = null, diff = null) {
+export function render(
+  canvas,
+  s,
+  rect = null,
+  diff = null,
+  layer = -1,
+  inspect = null,
+) {
   const ctx = canvas.getContext("2d"),
     n = W * H,
     active = s.length === n * 3;
   ctx.clearRect(0, 0, 1600, 960);
   for (let i = 0; i < n; i++) {
     const value = s[i];
+    if (layer >= 0) {
+      const magnitude = s[i + layer * n];
+      if (magnitude) {
+        ctx.fillStyle = colors[magnitude];
+        ctx.fillRect(
+          (i % W) * 10 + 0.55,
+          Math.floor(i / W) * 10 + 0.55,
+          8.9,
+          8.9,
+        );
+      }
+      continue;
+    }
     if (
       diff
         ? value === diff[i] &&
@@ -224,6 +244,7 @@ export function render(canvas, s, rect = null, diff = null) {
     const pad = (10 - size) / 2;
     ctx.fillRect((i % W) * 10 + pad, Math.floor(i / W) * 10 + pad, size, size);
   }
+  inspect?.();
   if (rect) {
     const box = [rect.x * 10, rect.y * 10, rect.size * 10, rect.size * 10];
     ctx.fillStyle = "#0008";
@@ -243,7 +264,7 @@ export function chart(r, events, at) {
     y = (v) => 215 - (v / max) * 201;
   ctx.clearRect(0, 0, 1200, 225);
   ctx.beginPath();
-  ctx.strokeStyle = "#aaa";
+  ctx.strokeStyle = "#c6c8c9";
   ctx.lineWidth = 3;
   let prior = 1;
   for (const [step, n] of r.history) {
@@ -253,6 +274,11 @@ export function chart(r, events, at) {
   }
   ctx.lineTo(x(r.step), y(prior));
   ctx.stroke();
+  ctx.lineTo(x(r.step), 225);
+  ctx.lineTo(0, 225);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(189,193,201,0.085)";
+  ctx.fill();
   ctx.fillStyle = "#f7931a";
   for (const e of events) ctx.fillRect(x(e.step) - 2, 0, 4, 224);
   ctx.fillStyle = "white";

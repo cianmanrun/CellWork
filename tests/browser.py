@@ -11,7 +11,7 @@ def go(p,path):
     p.wait_for_selector('h1')
     p.wait_for_timeout(220)
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth'),(p.url,p.viewport_size)
-    assert p.evaluate('getComputedStyle(document.documentElement).backgroundColor')=='rgb(11, 12, 13)'
+    assert p.evaluate('getComputedStyle(document.documentElement).backgroundColor')=='rgb(7, 8, 9)'
     assert not p.locator('#retry').count(),(path,p.inner_text('main')[:150])
 def shot(p,name):
     p.evaluate('scrollTo(0,0)')
@@ -26,7 +26,22 @@ def run(pw,kind):
     go(p,'/')
     p.wait_for_timeout(5100)
     assert int(p.inner_text('#live').replace(',',''))>1000
-    p.click('#pause');p.click('#grid',position={'x':475,'y':230})
+    p.click('#pause')
+    current=p.inner_text('#position')
+    for i in [2,3,4,1]:
+        tab=p.locator('.layers button').nth(i-1)
+        tab.click()
+        expect(tab).to_have_attribute('aria-pressed','true')
+        assert current==p.inner_text('#position')
+    p.locator('#grid').hover(position={'x':10,'y':10})
+    assert not '080' in p.inner_text('#xy')
+    p.click('#activity button.seed')
+    expect(p.locator('#position')).to_have_text('Step 0')
+    expect(p.locator('#live')).to_have_text('1')
+    p.click('#resume-run')
+    expect(p.locator('#position')).to_have_text(current)
+    box=p.locator('#grid').bounding_box()
+    p.click('#grid',position={'x':box['width']*.57,'y':box['height']*.49})
     assert p.is_enabled('#erase')
     shot(p,kind+'-desktop')
     p.click('#erase')
@@ -34,6 +49,7 @@ def run(pw,kind):
     shot(p,kind+'-cut')
     p.click('#pause')
     expect(p.locator('#recovery')).to_have_text('1')
+    expect(p.locator('#activity .repaired')).to_have_count(1)
     p.click('#pause')
     with p.expect_download() as download:p.click('#download')
     file=root/(kind+'.json')

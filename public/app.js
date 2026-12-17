@@ -19,7 +19,7 @@ $("header").innerHTML =
   site("/") +
   '"><img src="' +
   site("/brand/CellWork.svg") +
-  '" alt="">CellWork</a><nav>' +
+  '" alt="">CellWork</a><nav aria-label="Primary">' +
   nav
     .map(
       ([p, n]) =>
@@ -38,7 +38,7 @@ $("header").insertAdjacentHTML(
   "beforeend",
   '<a class="repo" aria-label="GitHub" href="https://github.com/cianmanrun/CellWork" target="_blank" rel="noopener noreferrer"><img src="' +
     site("/brand/github.svg") +
-    '" width="19" height="19" alt="GitHub"></a>',
+    '" width="16" height="16" alt="">GitHub</a>',
 );
 $("#menu").ariaLabel = "Navigation";
 on("menu", () => {

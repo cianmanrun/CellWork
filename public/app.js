@@ -39,7 +39,7 @@ async function route() {
         "<p>" +
         "Local trials run in your browser. Pending transaction references stay on this device. Sharing a local replay discloses its coordinates and steps in the URL fragment." +
         "</p><p>" +
-        "The server receives network requests and stores shared events, including public signer addresses. Signed Solana actions are public and permanent. No analytics, private keys or seed phrases are collected." +
+        "Community runs store public cut coordinates, sequence and timing. A keyed network identifier limits repeated cuts for five seconds. Hosting providers may keep request logs. On-chain runs also record public signer addresses. Signed Solana actions are public and permanent. No analytics, private keys or seed phrases are collected." +
         "</p>",
     );
   main(

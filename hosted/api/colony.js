@@ -1,0 +1,68 @@
+import { allowed, processRun } from "../service.js";
+import { createHmac } from "node:crypto";
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  const origin = process.env.CLIENT_ORIGIN || "https://cianmanrun.github.io";
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Max-Age", "3600");
+  const fail = (s, error) => res.status(s).json({ error });
+  if (req.method === "OPTIONS") return res.status(204).end();
+  const { route, number, from = "0", resume } = req.query;
+  if (route === "identity")
+    return res
+      .status(200)
+      .json({
+        ca: process.env.PUBLIC_CA || null,
+        x: process.env.PUBLIC_X || null,
+      });
+  if (!["runs", "run", "health", "stroke"].includes(route))
+    return fail(404, "Unknown route");
+  if (req.method !== (route === "stroke" ? "POST" : "GET"))
+    return fail(405, "Invalid method");
+  let cut, client;
+  if (route === "stroke") {
+    if (req.headers.origin !== origin) return fail(403, "Invalid origin");
+    if (
+      !/^application\/json\b/i.test(req.headers["content-type"] || "") ||
+      Number(req.headers["content-length"]) > 768
+    )
+      return fail(400, "Invalid request");
+    cut = req.body;
+    if (!allowed(cut) || JSON.stringify(cut).length > 768)
+      return fail(400, "Invalid cut");
+    const ip =
+      req.headers["x-vercel-forwarded-for"] ||
+      req.headers["x-real-ip"] ||
+      "anonymous";
+    client = createHmac("sha256", process.env.POSTGRES_URL)
+      .update(String(ip))
+      .digest("hex");
+  }
+  const id = route === "run" ? Number(number) : cut?.generation;
+  if (
+    (route === "run" &&
+      (!Number.isSafeInteger(id) || id < 1 || id > 2147483647)) ||
+    !/^\d{1,6}$/.test(from)
+  )
+    return fail(400, "Invalid generation or cursor");
+  try {
+    const out = await processRun({
+      route,
+      id,
+      resume: resume === "1",
+      from: Number(from),
+      cut,
+      client,
+    });
+    return res.status(out.status || 200).json(out.data);
+  } catch (e) {
+    console.error(
+      "CellWork request failed",
+      String(e.code || e.name).slice(0, 40),
+    );
+    return fail(503, "Shared record unavailable");
+  }
+}

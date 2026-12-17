@@ -12,3 +12,8 @@ __pycache__/
 .venv/
 test-results/
 *.wallet
+
+.env.*
+!.env.example
+.vercel/
+hosted/runtime/

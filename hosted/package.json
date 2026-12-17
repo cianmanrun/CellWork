@@ -1,0 +1,11 @@
+{
+  "name": "cellwork-colony",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "dependencies": {
+    "postgres": "4.3.0"
+  }
+}

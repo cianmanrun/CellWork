@@ -1,0 +1,16 @@
+export async function init(sql, sha) {
+  await sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(923415,4)`;
+    await tx`create schema if not exists cellwork`;
+    await tx`revoke all on schema cellwork from public`;
+    await tx`create table if not exists cellwork.runs (
+   id integer primary key, sha text not null, started bigint not null,
+   last_cut bigint not null default 0, checkpoint text, stamp text, previous text,
+   summary jsonb, stop bigint)`;
+    await tx`create table if not exists cellwork.events (
+   generation integer references cellwork.runs(id), seq integer, uid uuid unique,
+   payload text not null, primary key(generation,seq))`;
+    await tx`create table if not exists cellwork.limits (client text primary key, until_ms bigint not null)`;
+    await tx`insert into cellwork.runs(id,sha,started) values(1,${sha},floor(extract(epoch from clock_timestamp())*1000)) on conflict do nothing`;
+  });
+}

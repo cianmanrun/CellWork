@@ -1,0 +1,13 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/runs/:id",
+      "destination": "/api/colony?route=run&number=:id"
+    },
+    {
+      "source": "/api/:action(runs|stroke|health|identity)",
+      "destination": "/api/colony?route=:action"
+    }
+  ],
+  "functions": { "api/colony.js": { "maxDuration": 45 } }
+}

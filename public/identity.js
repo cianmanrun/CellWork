@@ -77,7 +77,11 @@ export function identity() {
         paint({ error: true });
       }
     }
-    if (!isStatic) setTimeout(tick, 1500);
+    if (!isStatic)
+      setTimeout(
+        tick,
+        document.documentElement.hasAttribute("data-pages") ? 60000 : 1500,
+      );
   }
   tick();
 }

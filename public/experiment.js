@@ -29,7 +29,7 @@ import {
   copy,
   dt,
 } from "./ui.js";
-import { indices, W, H, hash } from "./engine.js";
+import { Colony, indices, W, H, hash } from "./engine.js";
 import { wallet } from "./wallet.js";
 export async function experiment(shared, id) {
   let runs = [],
@@ -47,6 +47,7 @@ export async function experiment(shared, id) {
     (runs[0].network === "community" || runs[0].stop === null)
   )
     shared = true;
+  if (offline && !q.has("local")) shared = true;
   if (shared && !runs.length)
     return main(
       title(
@@ -375,6 +376,27 @@ export async function experiment(shared, id) {
                       : "Erase the center, or tap the colony to choose a spot."
               : "No living cells",
     );
+    if (community && !detail && at === null) {
+      if (!view.live)
+        set(
+          "fig",
+          "This generation ended. The next run opens one minute after death.",
+        );
+      else if (!connected)
+        set(
+          "fig",
+          g.synced
+            ? "Reconnecting to the shared record…"
+            : "Catching up on missed steps…",
+        );
+      else if (view.step < g.config.open)
+        set(
+          "fig",
+          "Growing from one cell. The eraser opens at step " +
+            g.config.open +
+            ".",
+        );
+    }
     if (!detail) {
       set("erase", sending ? "Working…" : rect ? strokeLabel : buttonLabel);
       $(".toolrack").hidden = at !== null || !view.live || g?.stop != null;
@@ -432,7 +454,10 @@ export async function experiment(shared, id) {
     }
     set("bounds", "0 — " + stepText(r.step));
     set("live", fmt(view.live));
-    set("position", stepText(view.step));
+    set(
+      "position",
+      (community ? "Gen " + g.id + " · " : "") + stepText(view.step),
+    );
     $("#restart").hidden = !!view.live || shared || at !== null;
     const seconds = (view.step * tickMs) / 1000;
     const duration =
@@ -529,6 +554,14 @@ export async function experiment(shared, id) {
     const figures = $("#beforeAfter");
     figures.hidden = !cut;
     if (cut) {
+      if (!pair && community && g.before) {
+        const before = new Colony(
+          model,
+          Uint8Array.from(atob(g.before), (c) => c.charCodeAt(0)),
+        );
+        const after = new Colony(model, before.s);
+        if (after.erase(indices(cut)) === cut.removed) pair = [before, after];
+      }
       figures.innerHTML =
         "<figure>" +
         grid("before") +
@@ -712,6 +745,7 @@ export async function experiment(shared, id) {
         if (!rect || (shared && !community)) return;
       }
       sending = true;
+      poll++;
       preview();
       const e = {
         ...rect,
@@ -726,6 +760,14 @@ export async function experiment(shared, id) {
           else if (!(await wallet(g, payload, feedback))) return;
           clear();
           await refresh();
+          if (community && events.some((x) => x.id === payload.id))
+            feedback(
+              "Shared cut #" +
+                payload.seq +
+                " · " +
+                events[payload.seq - 1].removed +
+                " cells erased.",
+            );
         } else {
           e.removed = indices(e).filter((i) => r.s[i]).length;
           const before = r;
@@ -748,7 +790,13 @@ export async function experiment(shared, id) {
           list([before, r]);
         }
       } catch (err) {
-        feedback("Not applied or pending. Check the record before retrying.");
+        if (community) await refresh();
+        feedback(
+          community &&
+            /^(Wait |Please wait|Choose |Refresh |Journal )/.test(err.message)
+            ? err.message
+            : "Not applied or pending. Check the record before retrying.",
+        );
       } finally {
         sending = false;
         paint();
@@ -837,17 +885,31 @@ export async function experiment(shared, id) {
         advance();
       }
     }, tickMs);
-  } else if (g.stop === null)
-    setInterval(async () => {
-      if (!busy && !sending && !document.hidden) {
-        busy = true;
-        try {
-          await refresh();
-        } finally {
-          busy = false;
+  } else if (g.stop === null || (community && !detail))
+    setInterval(
+      async () => {
+        if (!busy && !sending && !document.hidden) {
+          busy = true;
+          try {
+            if (community && g.stop !== null && !detail) {
+              if (
+                at === null &&
+                Date.now() - g.started - g.stop * tickMs > 60000
+              ) {
+                const [latest] = await get("/api/runs");
+                if (latest.id !== g.id) location.reload();
+              }
+            } else await refresh();
+          } catch {
+            connected = false;
+            paint();
+          } finally {
+            busy = false;
+          }
         }
-      }
-    }, 1100);
+      },
+      community ? 1400 : 1100,
+    );
   $("#timeline").oninput = async (e) => {
     at = Number(e.target.value);
     const rev = ++revision;
@@ -869,22 +931,24 @@ export async function experiment(shared, id) {
   on("download", async () => {
     const state = r,
       log = events.slice(),
-      a = await compute(model, log, state.step, 0, true);
+      a = g ? state : await compute(model, log, state.step, 0, true);
     save("CellWork-" + (g?.id || "local"), {
-      ...(g || {
-        format: "cellwork/1",
-        model: model.version,
-        sha: await hash(JSON.stringify(model)),
-        network: "local",
-        step: a.step,
-        events: log,
-        count: log.length,
-        live: a.live,
-        recovered: a.recovered,
-        damage: a.hits.length,
-        stateHash: a.stateHash,
-        digest: a.digest,
-      }),
+      ...(g
+        ? { ...g, snapshot: undefined, before: undefined }
+        : {
+            format: "cellwork/1",
+            model: model.version,
+            sha: await hash(JSON.stringify(model)),
+            network: "local",
+            step: a.step,
+            events: log,
+            count: log.length,
+            live: a.live,
+            recovered: a.recovered,
+            damage: a.hits.length,
+            stateHash: a.stateHash,
+            digest: a.digest,
+          }),
       weights: model,
       command: "npm run verify -- run.json",
     });

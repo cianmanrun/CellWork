@@ -1,0 +1,182 @@
+import {
+  Run,
+  indices,
+  valid,
+  hash,
+  digest,
+  validate,
+} from "./runtime/engine.js";
+import model from "./runtime/cw4.json" with { type: "json" };
+import { init } from "./schema.js";
+import postgres from "postgres";
+const sha = await hash(JSON.stringify(model));
+const db = postgres(process.env.POSTGRES_URL, {
+  prepare: false,
+  max: 3,
+  idle_timeout: 10,
+  connect_timeout: 6,
+  onnotice: () => {},
+});
+const tick = 500,
+  open = 48;
+let ready;
+const issue = (status, error) => ({ status, data: { error } });
+export const allowed = (p) =>
+  p &&
+  valid(p) &&
+  Number.isSafeInteger(p.generation) &&
+  p.generation > 0 &&
+  Number.isSafeInteger(p.seq) &&
+  p.seq > 0 &&
+  Number.isSafeInteger(p.step) &&
+  p.step >= 0 &&
+  typeof p.id === "string" &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+    p.id,
+  );
+const encode = (s) => Buffer.from(s).toString("base64");
+function snapshot(a, r) {
+  return {
+    step: r.step,
+    changed: r.changed,
+    cursor: a.cursor,
+    hits: r.hits,
+    history: r.history,
+    bytes: encode(r.s),
+  };
+}
+export async function processRun({ route, id, resume, from, cut, client }) {
+  ready ??= init(db, sha).catch((e) => {
+    ready = null;
+    throw e;
+  });
+  await ready;
+  return db.begin(async (tx) => {
+    await tx`set local lock_timeout='5000ms'`;
+    const [row] = id
+      ? await tx`select * from cellwork.runs where id=${id} for update`
+      : await tx`select * from cellwork.runs order by id desc limit 1 for update`;
+    if (!row) return issue(404, "Generation not found");
+    if (row.sha !== sha) throw Error("Model mismatch");
+    const [{ ms }] =
+      await tx`select floor(extract(epoch from clock_timestamp())*1000)::bigint ms`;
+    const now = Number(ms),
+      started = Number(row.started);
+    const journal =
+      await tx`select payload from cellwork.events where generation=${row.id} order by seq`;
+    const events = journal.map((e) => JSON.parse(e.payload));
+    const a = new Run(model);
+    if (row.checkpoint) {
+      if ((await hash(row.checkpoint)) !== row.stamp)
+        throw Error("Invalid checkpoint");
+      const snap = JSON.parse(row.checkpoint);
+      a.restore(snap, Buffer.from(snap.bytes, "base64"));
+    }
+    const t0 = a.c.step,
+      target =
+        row.stop === null
+          ? Math.max(t0, Math.floor((now - started) / tick))
+          : Number(row.stop);
+    validate(events, target);
+    if (a.cursor !== events.length) throw Error("Sequence gap");
+    let r = a.advance(events, Math.min(t0 + 2800, target));
+    const synced = !r.live || r.step === target;
+    let previous = row.previous;
+    if (cut) {
+      const existing = events.find((e) => e.id === cut.id);
+      if (existing)
+        return ["seq", "generation", "x", "y", "size"].every(
+          (k) => existing[k] === cut[k],
+        )
+          ? { data: existing }
+          : issue(409, "Duplicate ID");
+      if (
+        !synced ||
+        !r.live ||
+        r.step < open ||
+        cut.step > r.step ||
+        r.step - cut.step > 40 ||
+        cut.seq !== events.length + 1
+      )
+        return issue(409, "Refresh the generation");
+      if (now - Number(row.last_cut) < 900)
+        return issue(429, "Please wait a moment between cuts");
+      const removed = indices(cut).filter((i) => r.s[i]).length;
+      if (!removed) return issue(409, "Choose living cells");
+      if (events.length >= 3500)
+        return issue(409, "Journal full. New cuts are paused.");
+      const permitted =
+        await tx`insert into cellwork.limits values (${client},${now + 5000}) on conflict (client) do update set until_ms=excluded.until_ms where cellwork.limits.until_ms<=${now} returning client`;
+      if (!permitted.length)
+        return issue(429, "Wait five seconds between cuts");
+      await tx`delete from cellwork.limits where until_ms<${now}`;
+      const { id, generation, seq, x, y, size } = cut;
+      const e = { id, generation, seq, x, y, size, step: r.step, removed };
+      await tx`insert into cellwork.events values(${generation},${seq},${id},${JSON.stringify(e)})`;
+      previous = encode(r.s);
+      events.push(e);
+      r = a.advance(events, r.step);
+    }
+    const stop = r.live ? null : r.step;
+    const meta = {
+      id: row.id,
+      model: model.version,
+      sha,
+      network: "community",
+      config: { tick, open },
+      started,
+      step: r.step,
+      live: r.live,
+      damage: r.hits.length,
+      recovered: r.recovered,
+      count: events.length,
+      stop,
+      reason: stop === null ? null : "extinct",
+      synced,
+      last: now,
+    };
+    if (
+      cut ||
+      r.step - t0 >= 60 ||
+      (!r.live && row.stop === null) ||
+      !row.checkpoint
+    ) {
+      const raw = JSON.stringify(snapshot(a, r));
+      await tx`update cellwork.runs set checkpoint=${raw},stamp=${await hash(raw)},previous=${previous},summary=${tx.json(meta)},stop=${stop},last_cut=${cut ? now : Number(row.last_cut)} where id=${row.id}`;
+    }
+    if (cut) return { data: events.at(-1) };
+    if (route === "health") return { data: meta };
+    if (route === "runs") {
+      const old =
+        await tx`select summary from cellwork.runs where id<${row.id} order by id desc`;
+      const list = [meta, ...old.map((r) => r.summary)];
+      if (stop !== null && now >= started + stop * tick + 60000) {
+        const next = row.id + 1;
+        await tx`insert into cellwork.runs(id,sha,started) values (${next},${sha},${now}) on conflict do nothing`;
+        list.unshift({
+          ...meta,
+          id: next,
+          stop: null,
+          reason: null,
+          started: now,
+          step: 0,
+          live: 1,
+          damage: 0,
+          recovered: 0,
+          count: 0,
+        });
+      }
+      return { data: list };
+    }
+    const update = {
+      ...meta,
+      format: "cellwork/1",
+      digest: await digest(model, events, r.step, r.s),
+      stateHash: await hash(r.s),
+      events: events.slice(from),
+    };
+    if (resume) update.snapshot = snapshot(a, r);
+    if (previous && (resume || from < events.length)) update.before = previous;
+    return { data: update };
+  });
+}

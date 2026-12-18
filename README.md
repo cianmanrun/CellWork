@@ -64,4 +64,4 @@ Run `npm test` for the PostgreSQL-compatible overlap and integrity checks. With 
 
 ### Training records and CW5
 
-Open `/training` to see the optimization history, replay the parent snapshot and compare withheld injuries. See [CW5 research notes](docs/cw5.md) for the experiment design and limits. CW5 is a new release, not an edit to historical CW3 weights. The shared experiment is off-chain until an operator has registered a real Bitcoin inscription and approved the associated Solana deployment. The Devnet transaction in Verify refers only to CW3.
+Open `/training` to see the optimization history, replay the parent snapshot and compare withheld injuries. See [CW5 research notes](docs/cw5.md) for the experiment design and limits. CW5 is a new release, not an edit to historical CW3 weights. Generations 1 through 3 were community trials. [Generation 4](docs/generation-4.md) records its erasures on Solana mainnet and pins the CW5 Bitcoin inscription. The Devnet transaction in Verify refers only to CW3.

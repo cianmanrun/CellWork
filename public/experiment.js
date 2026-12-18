@@ -159,7 +159,7 @@ export async function experiment(shared, id) {
     .join("");
   const liveChain = shared && g.network === "mainnet-beta";
   const purpose = liveChain
-    ? "The network is inscribed on <strong>Bitcoin</strong>. Sign a cut on <strong>Solana</strong> to erase living cells from the shared colony."
+    ? "I inscribed a self-healing neural network on <strong>Bitcoin</strong> and gave everyone on <strong>Solana</strong> an eraser."
     : "I’m building a public experiment. I plan to inscribe a tiny neural network on <strong>Bitcoin</strong>, then give everyone on <strong>Solana</strong> an eraser.";
   const stage = detail
     ? `<h1>Generation ${id}</h1>
@@ -395,7 +395,9 @@ export async function experiment(shared, id) {
                 : community
                   ? "Erase the edge, or tap a different spot. Everyone will see this cut."
                   : shared
-                    ? "Choose a spot, then confirm your cut."
+                    ? liveChain && g.config.sponsor
+                      ? "Choose a spot and sign with your wallet. CellWork pays the fee."
+                      : "Choose a spot, then confirm your cut."
                     : view.step < slowUntil
                       ? "Slow motion · Each step runs the same network."
                       : "Erase the center, or tap the colony to choose a spot."
@@ -862,10 +864,12 @@ export async function experiment(shared, id) {
       const latest = events.at(-1);
       const examining =
         latest && view.step >= latest.step && view.step - latest.step < 9;
-      const delay = examining
-        ? 190
-        : tickMs *
-          Math.min(1.24, Math.max(0.66, 1 + (14 - queue.length) * 0.017));
+      const delay = liveChain
+        ? tickMs * Math.max(0.55, Math.min(1, 1 - (queue.length - 2) * 0.045))
+        : examining
+          ? 190
+          : tickMs *
+            Math.min(1.24, Math.max(0.66, 1 + (14 - queue.length) * 0.017));
       due = Math.max(due || time, time - 24) + delay;
       paint();
     }
@@ -875,14 +879,14 @@ export async function experiment(shared, id) {
     const frames = next.frames ?? [];
     delete next.frames;
     if (
-      !community ||
+      (!community && !liveChain) ||
       !connected ||
       !next.live ||
       paused ||
       g.stop !== null ||
       document.hidden ||
       (next.step - view.step > 1 && !frames.length && !queue.length) ||
-      next.step - view.step > 85
+      next.step - view.step > (liveChain ? 16 : 85)
     ) {
       flushFrames();
       view = next;
@@ -893,7 +897,8 @@ export async function experiment(shared, id) {
     for (const frame of frames) {
       if (frame.step >= lower) queue.push(frame);
     }
-    if (next.step >= lower) queue.push(next);
+    if (next.step >= lower && (!queue.length || queue.at(-1).step < next.step))
+      queue.push(next);
     else if (changed) view = next;
     if (queue.length && !frameRequest) {
       due = 0;
@@ -901,7 +906,7 @@ export async function experiment(shared, id) {
     }
   }
   document.addEventListener("visibilitychange", () => {
-    if (!community) return;
+    if (!community && !liveChain) return;
     if (document.hidden) flushFrames();
     else if (at === null && !sending && !busy && g.stop === null) refresh();
   });

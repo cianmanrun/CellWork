@@ -22,6 +22,8 @@ export async function init(sql, sha) {
     await tx`create table if not exists cellwork.sponsored (
       request text primary key, sig text unique not null, amount integer not null, actor text not null,
       client text not null, created bigint not null, generation integer not null, seq integer not null)`;
+    await tx`create table if not exists cellwork.workers (
+      generation integer primary key, seen bigint not null)`;
     await tx`alter table cellwork.sponsored alter column sig drop not null`;
     await tx`create table if not exists cellwork.relay (
       request text primary key references cellwork.sponsored(request), job jsonb not null, created bigint not null)`;

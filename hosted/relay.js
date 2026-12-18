@@ -56,6 +56,9 @@ export async function relay(db, plan, body) {
   if (!plan) throw Error("offline");
   const now = Date.now();
   if (body.operation === "next") {
+    await db`insert into cellwork.workers values (${plan.generation},${now})
+      on conflict (generation) do update set seen=excluded.seen
+      where cellwork.workers.seen < ${now - 12000}`;
     const [item] =
       await db`select j.job from cellwork.relay j join cellwork.sponsored s using(request)
       join cellwork.runs r on r.id=s.generation
@@ -80,4 +83,16 @@ export async function relay(db, plan, body) {
     return valid;
   });
   return broadcast(ticket);
+}
+
+export async function available(tx, generation, now) {
+  const limit = Number(process.env.CELLWORK_SPONSOR_LIMIT);
+  if (!Number.isSafeInteger(limit) || limit < 10000) return false;
+  const [state] =
+    await tx`select seen,(select coalesce(sum(amount),0) from cellwork.sponsored) as used from cellwork.workers where generation=${generation}`;
+  return Boolean(
+    state &&
+    Number(state.seen) >= now - 45000 &&
+    Number(state.used) + 10000 <= limit,
+  );
 }

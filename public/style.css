@@ -1834,3 +1834,8 @@ dialog::backdrop {
 .fit-stats dd{padding:0}
 .fit-pair canvas{border:1px solid var(--line)}
 #parent-result + details{margin-bottom:20px}
+
+.intro .chain-links {
+  margin-top: 14px;
+  font: 12px/1.65 var(--mono);
+}

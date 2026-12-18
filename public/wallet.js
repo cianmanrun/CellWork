@@ -198,6 +198,12 @@ export async function wallet(g, p, feedback) {
     }
     return await receipt(feedback);
   } catch (e) {
+    if (e.message === "Sponsorship unavailable") {
+      feedback(
+        "Project fees are paused or the selection expired. No wallet fee was charged.",
+      );
+      return false;
+    }
     feedback(
       localStorage.getItem(key)
         ? "Status unknown. Check the original transaction before retrying."

@@ -1,4 +1,4 @@
-import { remoteEnabled } from "./relay.js";
+import { remoteEnabled, available } from "./relay.js";
 import { capture } from "./schema.js";
 import { checkProgram } from "./program.js";
 import { verifyAnchor } from "./anchor.js";
@@ -231,6 +231,7 @@ export async function operate({
   if (write) {
     try {
       checkSelection(g, r, selection);
+      if (remoteEnabled() && !(await available(tx, g.id, now))) return denied();
       if (route === "quote") {
         const data = await quote(g, selection);
         if (data.fee !== 10000) return denied();
@@ -241,7 +242,15 @@ export async function operate({
       return denied();
     }
   }
-  if (route === "health") return { data: g };
+  if (route === "health")
+    return {
+      data: remoteEnabled()
+        ? {
+            ...g,
+            sponsorReady: g.stop === null && (await available(tx, g.id, now)),
+          }
+        : g,
+    };
   if (route === "runs") {
     const list = [
       g,

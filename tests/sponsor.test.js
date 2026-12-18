@@ -174,7 +174,13 @@ test("Relay accepts only the approved erase, both signatures and the exact relea
   await q`insert into cellwork.runs(id,sha,started,summary) values (3,'cw5',${now},${JSON.stringify({ count: 0 })})`;
   await q`insert into cellwork.sponsored values (${ticket.request},null,10000,${p.actor},'example',${now},3,1)`;
   await q`insert into cellwork.relay values (${ticket.request},${JSON.stringify(p)},${now})`;
+  process.env.CELLWORK_SPONSOR_LIMIT = "20000";
+  assert.equal(await lib.available(q, 3, Date.now()), false);
   assert.deepEqual((await lib.relay(q, plan, { operation: "next" })).job, p);
+  assert.equal(await lib.available(q, 3, Date.now()), true);
+  assert.equal(await lib.available(q, 3, Date.now() + 46000), false);
+  process.env.CELLWORK_SPONSOR_LIMIT = "10000";
+  assert.equal(await lib.available(q, 3, Date.now()), false);
   const prior = globalThis.fetch;
   t.after(() => {
     globalThis.fetch = prior;

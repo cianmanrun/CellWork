@@ -10,6 +10,7 @@ const nav = [
   ["/methods", "How it works"],
   ["/verify", "Verify"],
   ["/models", "Models"],
+  ["/token", "Token"],
 ];
 const active =
   path === "/shared"
@@ -35,6 +36,7 @@ main('<p class="loading" role="status">Loading experiment…</p>');
 async function route() {
   const id = Number(path.split("/")[2]);
   if (path === "/" || path === "/shared") return experiment(path === "/shared");
+  if (path === "/token") return (await import("./token.js")).token();
   if (path === "/training") return (await import("./training.js")).training();
   if (path === "/live") return (await import("./live.js")).live();
   if (path === "/models") return library();

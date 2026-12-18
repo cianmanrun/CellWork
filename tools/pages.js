@@ -46,6 +46,7 @@ for (const route of [
   "models",
   "live",
   "training",
+  "token",
   "generations",
   "verify",
   "privacy",

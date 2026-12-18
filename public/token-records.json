@@ -1,0 +1,77 @@
+{
+  "mint": "GQzreUZhrRx49zHoKVir8A5ABdLKFZSumkddEdjupump",
+  "records": [
+    {
+      "kind": "burn",
+      "sig": "5v6MsLoaBfvbMp53q3K7A8Y9ekXQUAQSmK2QvtNAMHwa8fst2WLkHrChThUf3tYz4ebW8nAJGWYYn9dKBLSZqgHH",
+      "slot": 483072183,
+      "time": 1797611698,
+      "amount": "3550082462758",
+      "empty": true,
+      "buy": {
+        "kind": "buy",
+        "sig": "2KbWyfXD4bk3jrzjC2Sem2bA8WNn9fWGuxSfYmuKnLXuKtRuUkrSzhheDpZLspDmbPwFvjksmrWXRia4crWeiq3u",
+        "slot": 483071714,
+        "time": 1797611595,
+        "amount": "3550082462758",
+        "paid": "500000000",
+        "empty": true
+      }
+    },
+    {
+      "kind": "burn",
+      "sig": "67ZeYRk8AC9YS1kNaZRSaWAHpdyNosYqXwutHSw4PXWZ9FEbEw2jb5MgHz1vq3QPaqaFwWWoCuK4qQZr4wErci8C",
+      "slot": 483068698,
+      "time": 1797610946,
+      "amount": "4037779115154",
+      "empty": true,
+      "buy": {
+        "kind": "buy",
+        "sig": "473GxXMzDdEHj3b6NVJrQjqFiCWKbHi5GpJfXjd1NbFuRbtCbu4qwz3J2caYCBcwB6Ae7rLf7z3pXKWZP9RNNKXS",
+        "slot": 483068567,
+        "time": 1797610917,
+        "amount": "4037779115154",
+        "paid": "500000000",
+        "empty": true
+      }
+    },
+    {
+      "kind": "burn",
+      "sig": "4hayKdmjYeGegVM1QQmbCyctz4aKj1vjNZ6Ppr4qMThdZLcHJshykDRE9wykydYE5ZcL5nGhnJjcYnpyUCXVMCoh",
+      "slot": 483064165,
+      "time": 1797609960,
+      "amount": "7264469030751",
+      "empty": true,
+      "buy": {
+        "kind": "buy",
+        "sig": "4JPmTHrkAx8eF4dfnuA1xRgc481urRtxLVfsDeKGYAWCu2W4iDAmjcAkLbJPeQ5F6aVFHsRzcEqtWLTL4EapwJyq",
+        "slot": 483063865,
+        "time": 1797609895,
+        "amount": "7264469030751",
+        "paid": "1000000000",
+        "empty": true
+      }
+    },
+    {
+      "kind": "burn",
+      "sig": "5C5QGmjgQ94M1F7RvhQGdYYY39tDGiCtyCWdR8qCyTbwGhtYAR8x4byLeYMb94GsHTeB8GEc5fGUrEnnnXFae73j",
+      "slot": 483061741,
+      "time": 1797609437,
+      "amount": "7832669720141",
+      "empty": true,
+      "buy": {
+        "kind": "buy",
+        "sig": "3znUZRuUcZDeVYmFntkLXK1yTu9x5NowGihxtj5G9bKuoUFYoMTUeaTF5FE2Bf8ePn8TBeYRxwETdWwS2KQzvCrq",
+        "slot": 483061656,
+        "time": 1797609418,
+        "amount": "7832669720141",
+        "paid": "1000000000",
+        "empty": true
+      }
+    }
+  ],
+  "tip": "5v6MsLoaBfvbMp53q3K7A8Y9ekXQUAQSmK2QvtNAMHwa8fst2WLkHrChThUf3tYz4ebW8nAJGWYYn9dKBLSZqgHH",
+  "pending": null,
+  "supply": "977314999671195",
+  "slot": 483080923
+}

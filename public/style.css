@@ -1,5 +1,6 @@
 @import url("./wallet.css");
 @import url("./live.css");
+@import url("./token.css");
 @font-face {
   font-family: Geist;
   src: url("./fonts/geist.woff2") format("woff2");

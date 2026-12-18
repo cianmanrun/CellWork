@@ -40,3 +40,14 @@ for (const file of ["rpc.js", "anchor.js", "sponsorship.js", "program.js"]) {
     .replaceAll('"public/', '"runtime/');
   fs.writeFileSync(path.join(root, file), src);
 }
+
+// The token dashboard is isolated from the signing and relay routes.
+for (const name of ["token-proof.js", "token-records.json"]) {
+  fs.copyFileSync("public/" + name, path.join(root, "runtime", name));
+}
+fs.writeFileSync(
+  path.join(root, "api/token.js"),
+  fs
+    .readFileSync("hosted/api/token.js", "utf8")
+    .replaceAll('"../../public/', '"../runtime/'),
+);

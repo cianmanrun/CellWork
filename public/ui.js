@@ -32,7 +32,7 @@ export function site(url) {
       (dynamic[3] ? dynamic[3].replace(/^\?/, "&") : "")
     );
   const route = url.replace(
-    /^\/(training|live|models|methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
+    /^\/(token|training|live|models|methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
     "/$1/",
   );
   return base + route;

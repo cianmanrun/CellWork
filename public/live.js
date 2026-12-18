@@ -137,6 +137,10 @@ function player(el, e, hold) {
   };
 }
 export async function live() {
+  if (q.has("second") && !isStatic) {
+    const { second } = await import("./second-view.js");
+    return second();
+  }
   if (q.has("map") && !isStatic) {
     const { recoveryMap } = await import("./recovery-map.js");
     return recoveryMap();
@@ -147,7 +151,7 @@ export async function live() {
   }
   main(`<section id="wall"><div class="wall-head"><div><h1>Cut replays</h1>
  <p>Watch each cut step by step and see which cells grew back.</p></div>
- <div class="wall-controls">${isStatic ? "" : link("/live?map=pick", "Recovery map")}<a id="open-compare" hidden>Compare cuts</a><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
+ <div class="wall-controls">${isStatic ? "" : link("/live?second=pick", "Second cut") + link("/live?map=pick", "Recovery map")}<a id="open-compare" hidden>Compare cuts</a><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
  <div class="wall-bar"><span id="wall-status" role="status">Reading the journal…</span><span id="wall-page"></span></div>
  <button id="pending" hidden></button><div id="wall-grid"></div>
  <div class="wall-bottom"><span id="wall-total"></span><div id="wall-pages" hidden><button id="wall-prev">Previous</button><button id="wall-next">Next</button></div></div>

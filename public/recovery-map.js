@@ -380,6 +380,7 @@ export async function recoveryMap() {
         jumps.append(b);
       }
       $("#rm-links").innerHTML =
+        link("/live?second=" + id, "Second cut") +
         link("/live?compare=" + id, "Compare") +
         link(
           "/generations/" + g.id + "/replay?step=" + e.step + "&event=" + seq,

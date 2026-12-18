@@ -8,6 +8,11 @@ export async function init(sql, sha) {
     await tx`select pg_advisory_xact_lock(923415,4)`;
     await tx`create schema if not exists cellwork`;
     await tx`revoke all on schema cellwork from public`;
+    await tx`create table if not exists cellwork.site_ca (
+      singleton boolean primary key default true check (singleton),
+      ca text check (ca ~ '^[1-9A-HJ-NP-Za-km-z]{32,44}$'),
+      revision integer not null default 0 check (revision >= 0))`;
+    await tx`insert into cellwork.site_ca(singleton) values(true) on conflict do nothing`;
     await tx`create table if not exists cellwork.runs (
    id integer primary key, sha text not null, started bigint not null,
    last_cut bigint not null default 0, checkpoint text, stamp text, previous text,

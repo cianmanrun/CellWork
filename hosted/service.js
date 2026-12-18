@@ -76,6 +76,14 @@ export function snapshot(a, r) {
     bytes: encode(r.s),
   };
 }
+export async function connect() {
+  ready ??= init(db, currentSha).catch((e) => {
+    ready = null;
+    throw e;
+  });
+  await ready;
+  return db;
+}
 export async function processRun({
   route,
   id,
@@ -87,11 +95,7 @@ export async function processRun({
   signature,
   request,
 }) {
-  ready ??= init(db, currentSha).catch((e) => {
-    ready = null;
-    throw e;
-  });
-  await ready;
+  await connect();
   if (route === "relay") {
     const base = release();
     if (selection.operation === "rotate")

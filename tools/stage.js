@@ -27,6 +27,12 @@ for (const name of [
   fs.copyFileSync("hosted/" + name, dest);
 }
 
+fs.writeFileSync(
+  path.join(root, "identity.js"),
+  fs
+    .readFileSync("hosted/identity.js", "utf8")
+    .replace('"../public/', '"./runtime/'),
+);
 for (const file of ["rpc.js", "anchor.js", "sponsorship.js", "program.js"]) {
   const src = fs
     .readFileSync(file, "utf8")

@@ -1,3 +1,4 @@
+import { pub } from "./wire.js";
 import { $, get, notice, site, isStatic } from "./ui.js";
 const officialX = document.documentElement.hasAttribute("data-pages")
   ? "https://x.com/cellworkonx"
@@ -87,19 +88,58 @@ export function identity() {
     );
   }
   paint({});
+  let revision = -1;
+  let timer, active;
+  let lastSuccess = 0;
+  let failures = 0;
   async function tick() {
-    if (!document.hidden) {
-      try {
-        paint(await get("/api/identity"));
-      } catch {
-        paint({ error: true });
+    if (document.hidden || active) return;
+    const request = new AbortController();
+    active = request;
+    const started = performance.now();
+    try {
+      const data = await get("/api/identity", undefined, request.signal);
+      if (request.signal.aborted) return;
+      if ("revision" in data) {
+        if (!Number.isSafeInteger(data.revision) || data.revision < revision)
+          return;
+        revision = data.revision;
+      }
+      if (data.ca != null && data.ca !== "") pub(data.ca);
+      paint(data);
+      lastSuccess = Date.now();
+      failures = 0;
+    } catch {
+      if (request.signal.aborted) return;
+      failures++;
+      if (Date.now() - lastSuccess > 30000) paint({ error: true });
+    } finally {
+      if (active === request) {
+        active = null;
+        if (!isStatic && !document.hidden) {
+          const interval = failures
+            ? Math.min(1000 * 2 ** failures, 15000)
+            : 950;
+          timer = setTimeout(
+            tick,
+            Math.max(100, interval - (performance.now() - started)),
+          );
+        }
       }
     }
-    if (!isStatic)
-      setTimeout(
-        tick,
-        document.documentElement.hasAttribute("data-pages") ? 60000 : 1500,
-      );
+  }
+  function wake() {
+    clearTimeout(timer);
+    active?.abort();
+    active = null;
+    tick();
+  }
+  if (!isStatic) {
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", wake);
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) wake();
+    });
   }
   tick();
 }

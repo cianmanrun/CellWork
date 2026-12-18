@@ -1,4 +1,5 @@
-import { allowed, processRun } from "../service.js";
+import { handleIdentity } from "../identity.js";
+import { allowed, processRun, connect } from "../service.js";
 import { authorized } from "../relay.js";
 import { createHmac } from "node:crypto";
 export default async function handler(req, res) {
@@ -28,11 +29,7 @@ export default async function handler(req, res) {
       return fail(503, "Not ready");
     }
   }
-  if (route === "identity")
-    return res.status(200).json({
-      ca: process.env.PUBLIC_CA || null,
-      x: process.env.PUBLIC_X || "https://x.com/cellworkonx",
-    });
+  if (route === "identity") return handleIdentity(req, res, connect);
   if (
     ![
       "runs",

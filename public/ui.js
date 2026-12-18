@@ -111,7 +111,7 @@ export function save(filename, data) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-export async function get(url, body) {
+export async function get(url, body, signal) {
   if (isStatic && url.startsWith("/api/")) {
     if (!body && url === "/api/runs") return [];
     if (!body && url === "/api/identity") return get("/links.json");
@@ -119,7 +119,10 @@ export async function get(url, body) {
   }
   const request = () =>
     fetch(service && url.startsWith("/api/") ? service + url : site(url), {
-      signal: AbortSignal.timeout(12000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(3500)])
+        : AbortSignal.timeout(12000),
+      ...(url === "/api/identity" ? { cache: "no-store" } : {}),
       ...(body
         ? {
             method: "POST",
@@ -130,8 +133,7 @@ export async function get(url, body) {
     });
   // A transient gateway failure should not strand a reader on the pause
   // screen. Never repeat a POST or retry a failed integrity check.
-  const retryable =
-    hosted && !body && (url.startsWith("/api/runs") || url === "/api/identity");
+  const retryable = hosted && !body && url.startsWith("/api/runs");
   let r;
   try {
     r = await request();
@@ -335,8 +337,9 @@ export const stepText = (n) => "Step " + fmt(n) + "";
 // model keys, filenames, hashes and the Solana generation counter.
 // Keep the archived shape study verifiable without rendering it.
 // Three pre-mainnet records precede the public experiment. Never renumber signed bytes.
-export const generationNumber = g => g.network === "mainnet-beta" && g.id >= 4 ? g.id-3 : g.id;
-export const generationLabel = g => "Generation " + generationNumber(g);
+export const generationNumber = (g) =>
+  g.network === "mainnet-beta" && g.id >= 4 ? g.id - 3 : g.id;
+export const generationLabel = (g) => "Generation " + generationNumber(g);
 export const visualModel = (id) => id !== "cw4";
 export function archivedStudy() {
   main(
@@ -409,7 +412,7 @@ export async function checked(g, m, fast = false, progress = null) {
     fast ? g.snapshot : null,
     // A shared model can drive many distinct journals. Archive reads must
     // never replace the live run's cursor, even when the weights match.
-    fast ? JSON.stringify([g.network,g.id,g.config?.state,g.sha]) : "",
+    fast ? JSON.stringify([g.network, g.id, g.config?.state, g.sha]) : "",
     progress,
   );
   if (

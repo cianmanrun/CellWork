@@ -14,7 +14,21 @@ The workflow accepts the GitHub repository variable PUBLIC_API_ORIGIN, for examp
 
 ## Project links
 
-The footer reads /api/identity every 1.5 s in visible tabs. Only a trusted local process can write the database. With the same environment as the server, run `node tools/identity.js ca ADDRESS` or `node tools/identity.js x https://x.com/HANDLE`. Clear with `node tools/identity.js ca -` or `node tools/identity.js x -`. With Docker use docker exec in the running container. The controller checks Solana or EVM address syntax and X profile URL shape. Confirm mint ownership separately before publication. No write tokens are shipped. GitHub links directly to the code repository. The X and GitHub icons are from Simple Icons 13.21.0, CC0, subject to the respective brand guidelines.
+The header reads `/api/identity` every 950 ms in a visible, connected tab. A regional CDN may reuse the public response for up to one second. Network latency, cold starts and retries can extend propagation. The page ignores older revisions, stops background polling, rechecks on reconnect and shows Unavailable after prolonged failures. Static-only Pages without an API uses links.json.
+
+### Hosted CA
+
+The production service stores one Solana address and an increasing revision in Postgres. The publisher uses a dedicated, non-exportable Windows CNG P-256 signing key. It cannot sign Solana transactions. No wallet files or database credentials are used by the publisher.
+
+1. On the publishing account, run `./tools/publish-ca.ps1 -Setup`. Store only the returned public coordinates in the **production** Vercel variable `CELLWORK_CA_PUBLIC_KEY` for cellwork-colony. Deploy the service once. The same command retrieves the public value again. To rotate, enroll a new Windows account, replace the variable and redeploy. Retire prior deployments with access to the production database when revoking a key.
+2. Run `./tools/publish-ca.ps1 -Check` to sign a conditional no-change update and verify the production role. Verify the mint and its provenance separately before publication.
+3. Run `./tools/publish-ca.ps1 -CA ADDRESS` or `./tools/publish-ca.ps1 -Clear` to return to TBA. A signed change binds the operation, address, revision and server time. A stale revision fails with 409. If the response is lost, check the record before retrying. A successful clear overrides the legacy PUBLIC_CA fallback. No new deployment is needed for address changes.
+
+Run `npm test` for the isolated database suite. Build with PUBLIC_API_ORIGIN set to https://cellwork-colony.vercel.app using `node tools/pages.js`, then run `python tests/ca_browser.py` with Playwright and Chrome. This browser check intercepts API requests locally.
+
+### Local SQLite
+
+Only a trusted local process can write this database. With the same environment as the server, run `node tools/identity.js ca ADDRESS` or `node tools/identity.js x https://x.com/HANDLE`. Clear with `node tools/identity.js ca -` or `node tools/identity.js x -`. With Docker use docker exec in the running container. The controller checks Solana or EVM address syntax and X profile URL shape. Confirm mint ownership separately before publication. No write tokens are shipped. GitHub links directly to the code repository. The X and GitHub icons are from Simple Icons 13.21.0, CC0, subject to the respective brand guidelines.
 
 ## Generations and recovery
 

@@ -433,7 +433,7 @@ export async function experiment(shared, id) {
         set(
           "fig",
           liveChain
-            ? "This generation has ended. View the final steps or inspect the death report."
+            ? generationLabel(g)+" ended. "+(detail?"Watch the final steps or inspect the death report.":"Waiting for Generation "+(g.id-2)+" to be confirmed on Solana. This page updates automatically.")
             : "This generation ended. A new colony starts after a minute with the same weights.",
         );
       else if (!connected)
@@ -489,8 +489,8 @@ export async function experiment(shared, id) {
     );
     set(
       "badge",
-      !view.live
-        ? liveChain ? generationLabel(g)+" · Extinct" : "Extinct"
+      liveChain ? badge : !view.live
+        ? "Extinct"
         : at !== null
           ? "History"
           : !shared && paused
@@ -584,7 +584,7 @@ export async function experiment(shared, id) {
         connected
           ? community
             ? "Shared · Synced"
-            : networkLabel(g.network) + " · Synchronized"
+            : (liveChain ? generationLabel(g) + (g.stop===null?" · Live":" · Extinct") : networkLabel(g.network)) + " · Synchronized"
           : "Sync paused. Last checked " +
               dt(last) +
               " · " +

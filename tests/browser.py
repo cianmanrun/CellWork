@@ -137,7 +137,7 @@ def run(pw,kind):
     p.click("#check")
     expect(p.locator('#result')).to_contain_text('match this record')
     go(p,'/models')
-    expect(p.locator('.model-row canvas')).to_have_count(4,timeout=12000)
+    expect(p.locator('.model-row canvas')).to_have_count(5,timeout=12000)
     shot(p,kind+'-models')
     p.select_option('#models-filter','btc')
     expect(p.locator('#models-empty')).to_be_visible()

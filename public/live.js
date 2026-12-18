@@ -26,10 +26,10 @@ const block = (g, e) => {
   const el = document.createElement("article");
   el.dataset.seq = e.seq;
   el.innerHTML = `<div class="cutline"><strong>${label(e.seq)}</strong><span title="${esc(e.actor || "Anonymous participant")}">${esc(who)}</span><time title="${time}">${time.slice(11, 19)} UTC</time></div>
- <div class="scope"><canvas width="480" height="300" role="img" aria-label="Enlarged cut ${e.seq} at x ${e.x}, y ${e.y}"></canvas>
+ <div class="wall-scope"><canvas width="480" height="300" role="img" aria-label="Enlarged cut ${e.seq} at x ${e.x}, y ${e.y}"></canvas>
  <span class="phase">Reconstructing…</span><span class="frame"></span></div>
  <div class="cutline result"><strong>−${fmt(e.removed)} cells</strong><span class="outcome">Checking…</span></div>
- <div class="transport"><button class="play" disabled>Play</button><input type="range" disabled min="0" max="1" value="0" aria-label="Scrub cut ${e.seq}"></div>
+ <div class="wall-transport"><button class="play" disabled>Play</button><input type="range" disabled min="0" max="1" value="0" aria-label="Scrub cut ${e.seq}"></div>
  <div class="cutline details"><span title="x ${e.x}, y ${e.y}">${e.size} × ${e.size} px</span>
  ${link("/generations/" + g.id + "/replay?step=" + e.step + "&event=" + e.seq, "Full replay")}${link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}</div>`;
   return el;
@@ -233,7 +233,8 @@ export async function live() {
       seeds.delete(seq);
     }
     if (!rows.length) {
-      grid.innerHTML = `<p class="wall-empty">No cuts recorded in this generation. ${link("/", "Visit the colony")}</p>`;
+      const older = runs.find((run) => run.id < g.id && run.count > 0);
+      grid.innerHTML = `<p class="wall-empty">No cuts recorded in this generation. ${link("/", "Visit the colony")}${older ? " · " + link("/live?run=" + older.id, "Replay generation " + older.id) : ""}</p>`;
       return;
     }
     grid.querySelector(".wall-empty")?.remove();

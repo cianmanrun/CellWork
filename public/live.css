@@ -8,7 +8,7 @@ main:has(#wall):not(:has(.opening)) {
 .wall-bottom,
 #wall-pages,
 .cutline,
-.transport {
+.wall-transport {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -37,7 +37,7 @@ main:has(#wall):not(:has(.opening)) {
 .wall-bar,
 .wall-bottom,
 .cutline,
-.scope,
+.wall-scope,
 .wall-empty {
   font: 12px/1.5 var(--mono);
   color: var(--mid);
@@ -78,17 +78,17 @@ main:has(#wall):not(:has(.opening)) {
   margin-left: auto;
   color: var(--sub);
 }
-.scope {
+.wall-scope {
   position: relative;
   margin: 10px 0;
   border: 1px solid #292929;
   overflow: hidden;
 }
-.scope canvas {
+.wall-scope canvas {
   aspect-ratio: 8/5;
   height: auto;
 }
-.scope span {
+.wall-scope span {
   position: absolute;
   background: #000;
   color: #eee;
@@ -112,17 +112,17 @@ main:has(#wall):not(:has(.opening)) {
 .result strong {
   color: var(--accent);
 }
-.transport {
+.wall-transport {
   gap: 10px;
   margin: 5px 0;
 }
-.transport .play {
+.wall-transport .play {
   min-height: 29px;
   padding: 3px 5px;
   min-width: 58px;
   font-size: 11px;
 }
-.transport input[type="range"] {
+.wall-transport input[type="range"] {
   flex: 1;
   min-width: 0;
   width: 100%;
@@ -181,10 +181,10 @@ main:has(#wall):not(:has(.opening)) {
   .cutline.result {
     font-size: 12px;
   }
-  .transport .play {
+  .wall-transport .play {
     min-height: 34px;
   }
-  .scope span {
+  .wall-scope span {
     font-size: 11px;
   }
   .wall-controls select,
@@ -198,26 +198,26 @@ main:has(#wall):not(:has(.opening)) {
   margin: 0;
   border: 0;
 }
-.transport input[type="range"] {
+.wall-transport input[type="range"] {
   appearance: none;
   background: transparent;
 }
-.transport input[type="range"]::-webkit-slider-runnable-track {
+.wall-transport input[type="range"]::-webkit-slider-runnable-track {
   background: #393939;
   height: 2px;
 }
-.transport input[type="range"]::-webkit-slider-thumb {
+.wall-transport input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   height: 12px;
   width: 4px;
   margin-top: -5px;
   background: var(--accent);
 }
-.transport input[type="range"]::-moz-range-track {
+.wall-transport input[type="range"]::-moz-range-track {
   height: 2px;
   background: #393939;
 }
-.transport input[type="range"]::-moz-range-thumb {
+.wall-transport input[type="range"]::-moz-range-thumb {
   height: 12px;
   width: 4px;
   border: 0;
@@ -225,6 +225,6 @@ main:has(#wall):not(:has(.opening)) {
   background: var(--accent);
 }
 
-#wall .transport input[type="range"] {
+#wall .wall-transport input[type="range"] {
   border: none;
 }

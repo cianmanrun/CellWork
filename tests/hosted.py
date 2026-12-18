@@ -25,7 +25,7 @@ with sync_playwright() as pw:
         assert 'building a public experiment.' in p.inner_text('.mission')
         assert 'heart' not in p.inner_text('.opening').lower()
         assert not p.locator('.origin-link').count()
-        assert 'CW3' in p.inner_text('.record')
+        assert 'CW5' in p.inner_text('.record')
         assert not p.locator('.context a[href*="?local"]').count()
         print(width,p.inner_text('#position'),p.inner_text('#live'),p.inner_text('#damage'))
         return p

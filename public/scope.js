@@ -24,6 +24,8 @@ export function scopeTools(canvas, active, read, jump, redraw) {
               : "Brighter cells carry a stronger signal.",
             "Bright cells are sending strong signals to their neighbors.",
             "Brighter cells need more rest before they can fire again.",
+            "Bright empty sites have accumulated more energy toward a new cell.",
+            "Bright cells are under greater repair stress. Stressed neighbors supply less energy.",
           ][index],
         );
         redraw();
@@ -80,7 +82,7 @@ export function scopeTools(canvas, active, read, jump, redraw) {
       "x " + String(x).padStart(3, "0") + "  y " + String(y).padStart(2, "0"),
     );
     const index = y * W + x;
-    for (let i = 0; i < (active ? 3 : 1); i++) {
+    for (let i = 0; i < controls.length - 1; i++) {
       const n = state[index + i * N];
       set("value" + i, n);
       $("#bar" + i).style.width = (100 * n) / 255 + "%";

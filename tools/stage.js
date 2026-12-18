@@ -13,6 +13,7 @@ for (const name of [
   "../public/models.json",
   "../public/inscriptions.json",
   "../public/engine.js",
+  "../public/engine-v1.js",
   "../public/clock.js",
   ...JSON.parse(fs.readFileSync("public/models.json")).models.map(({ id }) => {
     if (!/^cw[1-9]\d*$/.test(id)) throw Error("Invalid release name");

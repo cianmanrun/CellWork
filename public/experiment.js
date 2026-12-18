@@ -140,7 +140,11 @@ export async function experiment(shared, id) {
   const readout = (name, id) =>
     `<div><small>${name}</small><output id="${id}">—</output></div>`;
   const checksum = await hash(JSON.stringify(model));
-  const fields = active ? ["Energy", "Signal", "Rest"] : ["Signal"];
+  const fields = model.repair
+    ? ["Energy", "Signal", "Rest", "Growth", "Stress"]
+    : active
+      ? ["Energy", "Signal", "Rest"]
+      : ["Signal"];
   const layers = ["Colony", ...fields]
     .map(
       (name, i) =>
@@ -213,7 +217,7 @@ export async function experiment(shared, id) {
       <div><small>THE NEXT GENERATION</small><h2>If we killed it yesterday, would the same trick work today?</h2></div>
       <div><p>When the last cell dies, that generation ends. Rewind a few seconds. Did the final cut kill it, or was it already too late?</p>
       <p>We can train the next model on the damaged cells just before they died. Then we can replay the same cuts on both generations, in the same order, and test new cuts neither has seen.</p>
-      <p>${link("/generations#assay", "Try two cuts side by side")} · ${link("/methods#training", "How training works")}</p></div>
+      <p>${link("/generations#assay", "Try two cuts side by side")} · ${link("/training", "Read the training record")}</p></div>
     </section>
     <section class="journal">
       <div class="row"><h2>Did it grow back?</h2><div class="controls">${btn("back", "Back to live") + btn("replay", "Open replay") + btn("download", "Download run data", "text")}</div></div>
@@ -232,7 +236,7 @@ export async function experiment(shared, id) {
       <div class="cell-intro">
         <h2>Inside a cell</h2>
         <p>No cell can see the whole colony. Each one reads its own state and its eight neighbors, then uses the same tiny neural network to decide what to do next. Together they form a <strong>neural cellular automaton</strong>.</p>
-        <p>${active ? "Switch views to see where cells have energy, where a signal is moving, or which cells need time to recover." : "This earlier model keeps the strongest signal it receives. It can eventually stop changing."}</p>
+        <p>${model.repair ? "Explore Growth to see energy collecting at empty sites. Stress shows where surviving cells have been strained by damage." : active ? "Switch views to see where cells have energy, where a signal is moving, or which cells need time to recover." : "This earlier model keeps the strongest signal it receives. It can eventually stop changing."}</p>
       </div><div class="plane-panel">
         <figure class="planes">${grid("plane")}</figure><div class="layers" role="group" aria-label="View state layer">${layers}</div>
         <p id="field-note">The colony combines all cell signals in one image.</p>
@@ -248,7 +252,7 @@ export async function experiment(shared, id) {
       <div class="row"><h2>Experiment record</h2>${link("/" + model.version + ".json", "Model JSON")}</div>
       <div class="pair">
         <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox && !community ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
-        <dl>${stat("Network layers", model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", (model.shape ? 5 : fields.length) + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
+        <dl>${stat("Network layers", model.repair ? "4 → 12 → 2 + 7 → 12 → 1" : model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", (model.shape ? 5 : fields.length) + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
       </div>
       <div class="resources">${link("/methods", "Read the methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
     </section>`);
@@ -401,7 +405,9 @@ export async function experiment(shared, id) {
       if (!view.live)
         set(
           "fig",
-          liveChain?"This generation ended. The next release requires a verified model and a new Solana state.":"This generation ended. A new colony starts after a minute with the same weights.",
+          liveChain
+            ? "This generation ended. The next release requires a verified model and a new Solana state."
+            : "This generation ended. A new colony starts after a minute with the same weights.",
         );
       else if (!connected)
         set(

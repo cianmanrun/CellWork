@@ -55,6 +55,114 @@
       "objective": "Squared boundary error in cells",
       "inputs": [],
       "training": []
+    },
+    {
+      "id": "cw5",
+      "sha": "3ec684f20c1cc9892fa0ddc4d8e312fac7c01c5e0e84d7fb4add608f46aef547",
+      "bytes": 1199,
+      "parent": "cw3",
+      "inputs": [
+        {
+          "step": 1489,
+          "seq": 1,
+          "state": "5ef1b503335763c5f36ed05843843336877765c8de95f5aac223377c1e0fcb20"
+        },
+        {
+          "step": 1515,
+          "seq": 2,
+          "state": "026f5b070e17c9f0aada426cd8d269bab9487151b03e81779c77c3735d934be0"
+        },
+        {
+          "step": 5149,
+          "seq": 3,
+          "state": "0924746ee4162e4cdd0ac14734e31577fc54d8932b99d97ff5d64ed6ebf6584a"
+        },
+        {
+          "step": 5445,
+          "seq": 4,
+          "state": "9b99e3c3dfcc240dc4284d0a1abd1f3126584deeab946aacc886a4c73df7bc60"
+        },
+        {
+          "step": 37743,
+          "seq": 5,
+          "state": "24fdfa7fbc70cd81ef683d7ece4686180091afbd844f8df507a9647dcdd9257f"
+        },
+        {
+          "step": 40136,
+          "seq": 6,
+          "state": "a48f262ca6dc249d2016c573a3d0407a2b90ffb573944d10a4eb61d435d07823"
+        },
+        {
+          "step": 40221,
+          "seq": 7,
+          "state": "667fa66db8267b6b8e6221c9538e13ecf8a62d3588d34a1af547fb61cba55bf6"
+        },
+        {
+          "step": 40325,
+          "seq": 8,
+          "state": "9f573062f0d1b31da161d7224b9490f1e103c202631716509a3aae6a353516d2"
+        }
+      ],
+      "sourceDigest": "600cf5d47e73a8fdf4a3dc0d5e19b04a93aef2195a9cca34bc22325e64f0964d",
+      "loss": 0.0024505997930367447,
+      "training": [
+        {
+          "seq": 1,
+          "step": 1489,
+          "x": 87,
+          "y": 57,
+          "size": 8
+        },
+        {
+          "seq": 2,
+          "step": 1515,
+          "x": 47,
+          "y": 38,
+          "size": 8
+        },
+        {
+          "seq": 3,
+          "step": 5149,
+          "x": 49,
+          "y": 66,
+          "size": 8
+        },
+        {
+          "seq": 4,
+          "step": 5445,
+          "x": 34,
+          "y": 58,
+          "size": 8
+        },
+        {
+          "seq": 5,
+          "step": 37743,
+          "x": 49,
+          "y": 65,
+          "size": 8
+        },
+        {
+          "seq": 6,
+          "step": 40136,
+          "x": 49,
+          "y": 57,
+          "size": 8
+        },
+        {
+          "seq": 7,
+          "step": 40221,
+          "x": 48,
+          "y": 62,
+          "size": 8
+        },
+        {
+          "seq": 8,
+          "step": 40325,
+          "x": 31,
+          "y": 54,
+          "size": 8
+        }
+      ]
     }
   ],
   "trainEvents": [

@@ -198,7 +198,7 @@ const server = http.createServer(async (req, res) => {
     if (files.has(path))
       return reply(200, files.get(path), path.split(".").at(-1));
     const known =
-      /^\/(?:live|models|methods|verify|generations(?:\/[1-9]\d*(?:\/replay)?)?|replay|shared|privacy)?$/.test(
+      /^\/(?:training|live|models|methods|verify|generations(?:\/[1-9]\d*(?:\/replay)?)?|replay|shared|privacy)?$/.test(
         path,
       );
     reply(

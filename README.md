@@ -57,3 +57,7 @@ Each window replays the 48 × 30 neighborhood of a cut, using the full model sta
 Both stores write compressed pre-cut state in the event transaction. `GET /api/wall/:generation?from=:sequence` returns at most 12 snapshots at or below the anchor. The viewer binds each snapshot to the model, earlier events, step and raw state before use. These are acceleration caches, not independent attestations. Verify runs from the original seed. To rebuild pre-wall checkpoints from a public full journal, run `node tools/wall-seeds.js path/to/run.json`; it checks the resulting head digest before writing. The bundled generation 2 cache contains the first 11 public cuts only and is matched to its original start time and model. Missing checkpoints can be reconstructed from the journal.
 
 Run `npm test` for the PostgreSQL-compatible overlap and integrity checks. With Playwright installed, `python tests/wall.py` exercises 15 sandbox cuts on a disposable SQLite server, including pagination, reconnection, and four viewport sizes.
+
+### Training records and CW5
+
+Open `/training` to see the optimization history, replay the parent snapshot and compare withheld injuries. See [CW5 research notes](docs/cw5.md) for the experiment design and limits. CW5 is a new release, not an edit to historical CW3 weights. The shared experiment is off-chain until an operator has registered a real Bitcoin inscription and approved the associated Solana deployment. The Devnet transaction in Verify refers only to CW3.

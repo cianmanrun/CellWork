@@ -11,7 +11,14 @@ def payload(version):
     raw=Path('public',version+'.json').read_bytes()
     manifest=json.loads(Path('public/models.json').read_bytes())
     if not any(m['id']==version and m['sha']==hashlib.sha256(raw).hexdigest() for m in manifest['models']):raise ValueError('weights do not match manifest')
-    return json.dumps(dict(format='cellwork/1',model=json.loads(raw),initial=('uint8[46080] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255' if json.loads(raw).get('rule')=='excitable-v1' else 'uint8[15360] = 0; state[model.origin] = 255'),source=Path('public/engine.js').read_text(encoding='utf8')),separators=(',',':')).encode()
+    model=json.loads(raw)
+    initial="uint8[15360] = 0; state[model.origin] = 255"
+    if model.get('rule')=='excitable-v1':
+        size=76800 if model.get('shape') or model.get('repair') else 46080
+        initial=f"uint8[{size}] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255"
+        if model.get('shape'):initial+="; state[origin+46080] = state[origin+61440] = 128"
+    path='public/engine-v1.js' if version in ('cw1','cw2','cw3','cw4') else 'public/engine.js'
+    return json.dumps(dict(format='cellwork/1',model=model,initial=initial,source=Path(path).read_text(encoding='utf8')),separators=(',',':')).encode()
 
 def push(data):
     n=len(data)
@@ -19,7 +26,7 @@ def push(data):
     return (bytes([n]) if n<76 else b'\x4c'+bytes([n]) if n<256 else b'\x4d'+n.to_bytes(2,'little'))+data
 
 def envelope(key,content):
-    return push(key.xonly())+b'\xac\x00\x63'+push(b'ord')+push(b'\x01')+push(b'application/json')+b'\x00'+b''.join(push(content[i:i+520]) for i in range(0,len(content),520))+b'\x68'
+    return push(key if isinstance(key,bytes) else key.xonly())+b'\xac\x00\x63'+push(b'ord')+push(b'\x01')+push(b'application/json')+b'\x00'+b''.join(push(content[i:i+520]) for i in range(0,len(content),520))+b'\x68'
 
 def extract(code):
     marker=b'\xac\x00\x63'+push(b'ord')+push(b'\x01')+push(b'application/json')+b'\x00'
@@ -34,6 +41,21 @@ def extract(code):
         out+=code[i:i+n];i+=n
     if i!=len(code)-1: raise ValueError('length')
     return bytes(out)
+
+def budget(content, rate, postage):
+    """Unsigned weight calculation. No key, wallet or network access."""
+    if rate < 1 or postage < 546:raise ValueError('invalid fee or postage')
+    dest=script.Script(b'\x51\x20'+bytes(32))
+    code=envelope(bytes(32),content)
+    def vsize(outputs,witness):
+        txn=tx.Transaction(vin=[tx.TransactionInput(bytes(32),0)],vout=[tx.TransactionOutput(postage,dest) for _ in range(outputs)])
+        base=len(txn.serialize())
+        txn.vin[0].witness=script.Witness(witness)
+        return (3*base+len(txn.serialize())+3)//4
+    commit=vsize(2,[bytes(64)])
+    reveal=vsize(1,[bytes(64),code,bytes(33)])
+    fee=(commit+reveal)*rate
+    return dict(commit_vbytes=commit,reveal_vbytes=reveal,sat_per_vbyte=rate,fees_sat=fee,retained_postage_sat=postage,min_input_with_change_sat=fee+postage+546)
 
 def regtest(directory,content):
     with socket.socket() as s:
@@ -80,15 +102,18 @@ def regtest(directory,content):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
-    parser.add_argument('action',choices=['export','verify','regtest'])
+    parser.add_argument('action',choices=['export','verify','regtest','budget'])
     parser.add_argument('--model',default='cw3',choices=[item['id'] for item in json.loads(Path('public/models.json').read_bytes())['models']])
     parser.add_argument('--inscription')
     parser.add_argument('--register',action='store_true',help='record an operator-checked mainnet reference from ordinals.com')
     parser.add_argument('--ord',default='http://127.0.0.1:80')
+    parser.add_argument('--rate',type=int,default=2)
+    parser.add_argument('--postage',type=int,default=10000)
     args=parser.parse_args()
     data=payload(args.model)
     print('payload',len(data),hashlib.sha256(data).hexdigest())
-    if args.action=='export':
+    if args.action=='budget':print(json.dumps(budget(data,args.rate,args.postage)))
+    elif args.action=='export':
         Path('dist').mkdir(exist_ok=True)
         Path('dist/'+args.model+'.inscription.json').write_bytes(data)
     elif args.action=='verify':

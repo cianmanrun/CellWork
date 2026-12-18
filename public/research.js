@@ -304,7 +304,7 @@ export async function methods() {
       text(
         "damage",
         "Why might a gap close?",
-        "Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears every channel at once.</p><p>In CW3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +
+        "CW5 adds two quantities to the three shown in the CW3 demonstration above. Growth measures energy collected by empty sites. Stress stays in surviving cells at the rim. A second 7–12–1 network uses the direction and strength of local energy, density, excitation, stress and resistance to control how fast new cells appear. No site can grow without a living neighbor.</p><p>Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears every channel at once.</p><p>In CW3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +
           demo +
           " for a different learned repair task.",
       ) +
@@ -328,7 +328,9 @@ export async function methods() {
         "training",
         "Can the next model survive the same damage?",
         "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>CW1 learned its output layer from 4,000 generated examples. CW2 also used injured CW1 colonies from steps 48 and 52. CW3 trained all layers on energy transfer and activation, including two injured CW2 states. The separate test cut happens at step 55.</p><p>The archived CW4 experiment inherits the pulse network and adds two bytes per cell. They carry horizontal and vertical distances from the seed, passed along by living neighbors. A small ReLU network fitted to 441 cross sections predicts the boundaries of the heart. Growing past those boundaries costs energy. The shape is a training target. No image is pasted into a wound. When the last high-energy cell is gone, a wound can close even as the rest of the heart runs out of energy.",
-        link("/generations", "Compare models"),
+        link("/training", "Explore the CW5 training record") +
+          " · " +
+          link("/generations", "Compare models"),
       ),
   );
   let c = new Colony(await load()),

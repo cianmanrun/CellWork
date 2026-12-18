@@ -14,9 +14,11 @@ const nav = [
 const active =
   path === "/shared"
     ? "/"
-    : path.startsWith("/generations") || path === "/replay"
-      ? "/generations"
-      : path;
+    : path === "/training"
+      ? "/models"
+      : path.startsWith("/generations") || path === "/replay"
+        ? "/generations"
+        : path;
 $("header").innerHTML =
   `<div class="wrap"><a class="brand" href="${site("/")}"><img src="${site("/brand/CellWork.svg")}" width="30" height="30" alt="">CellWork</a></div>`;
 $("nav").innerHTML = nav
@@ -31,6 +33,7 @@ main('<p class="loading" role="status">Loading experiment…</p>');
 async function route() {
   const id = Number(path.split("/")[2]);
   if (path === "/" || path === "/shared") return experiment(path === "/shared");
+  if (path === "/training") return (await import("./training.js")).training();
   if (path === "/live") return (await import("./live.js")).live();
   if (path === "/models") return library();
   if (path === "/methods") return methods();
@@ -60,4 +63,7 @@ route()
   .catch(error);
 if (path !== "/")
   document.title =
-    "CellWork · " + (nav.find(([p]) => p === active)?.[1] || "Research");
+    "CellWork · " +
+    (path === "/training"
+      ? "Training"
+      : nav.find(([p]) => p === active)?.[1] || "Research");

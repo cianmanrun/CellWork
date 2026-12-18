@@ -20,7 +20,7 @@ import { elapsed } from "./clock.js";
 import { shortAddress, outcome, ranks } from "./attribution.js";
 
 export const logPanel = () => `<section id="cuts" class="cutbook">
-  <div class="book-head"><h2>Erase history</h2><div class="book-controls">${link("/live","Live wall")}
+  <div class="book-head"><h2>Erase history</h2><div class="book-controls">${link("/live", "Live wall")}
   <label>View <select id="cut-order"><option value="latest">Latest cuts</option><option value="damage">Most damage</option><option value="slow">Longest repairs</option><option value="mine">My cuts</option><option value="rank">Leaderboard</option></select></label>
   <input type="search" id="cut-search" aria-label="Search by cut number or address" placeholder="Cut # or wallet" maxlength="90"></div></div>
   <div id="cut-info"></div><div id="events" class="cut-table"></div>
@@ -206,7 +206,8 @@ export function mountRecords(url) {
     $("#cut-count").textContent =
       (count ? fmt(lo + 1) + "–" + fmt(lo + part.length) + " of " : "") +
       fmt(count) +
-      (ranked ? " wallet" : " cut") + (count===1?"":"s");
+      (ranked ? " wallet" : " cut") +
+      (count === 1 ? "" : "s");
     $("#cut-pages").hidden = count <= size;
     $("#cut-prev").disabled = page === 0;
     $("#cut-next").disabled = lo + size >= count;
@@ -247,11 +248,13 @@ const names = {
   cw2: "Wound training",
   cw3: "Excitable tissue",
   cw4: "Shape experiment",
+  cw5: "Uneven repair",
 };
 const blurbs = {
   cw1: "One cell passes energy to its neighbors. This is the baseline for every later comparison.",
   cw2: "Training adds two damaged states from CW1 to test how cells repair a wound.",
   cw3: "Energy, excitation and rest interact. A gap can close even when the colony has lost its energy source.",
+  cw5: "A second trained network controls regrowth. Energy arrives from different directions, and repeated cuts leave stress in surviving tissue.",
   cw4: "An archived experiment with two extra channels for distance from the seed and a learned growth boundary.",
 };
 export async function library() {
@@ -270,7 +273,7 @@ export async function library() {
       "Models",
       "A model defines the rules. A generation is one run of those rules. Each specimen below grows from one cell for 100 steps without a cut.",
     ) +
-      `<div class="library-tools"><span>${list.length} models · ${list.filter(registered).length} Bitcoin inscriptions</span><label>Show <select id="models-filter"><option value="all">All models</option><option value="btc">Inscribed</option><option value="open">Not inscribed</option></select></label></div>
+      `<div class="library-tools">${link("/training", "CW5 training record")}<span>${list.length} models · ${list.filter(registered).length} Bitcoin inscriptions</span><label>Show <select id="models-filter"><option value="all">All models</option><option value="btc">Inscribed</option><option value="open">Not inscribed</option></select></label></div>
  <div id="catalogue"></div><p hidden id="models-empty">No matching models. ${link("/verify", "Check a run")}</p>`,
   );
   const catalogue = $("#catalogue");
@@ -302,7 +305,7 @@ export async function library() {
  ${item.sourceDigest ? "<code>Parent record · " + esc(item.sourceDigest) + "</code>" : ""}
  ${(item.inputs || []).map((row) => "<code>Training cut #" + Number(row.seq) + " · Step " + Number(row.step) + " · " + esc(row.state) + "</code>").join("")}
  ${link("/models.json", "Training manifest")} · ${link("/" + id + ".json", "Weights JSON")}</details>
- <div class="model-links">${link("/generations?left=" + (parent || "cw2") + "&right=" + id + "#compare-models", "Compare")}${link("/verify?model=" + id, "Verify weights")}</div></div>`;
+ <div class="model-links">${model.trainingLog ? link("/training", "Training log") : ""}${link("/generations?left=" + (parent || "cw2") + "&right=" + id + "#compare-models", "Compare")}${link("/verify?model=" + id, "Verify weights")}</div></div>`;
       render($("#specimen-" + id), state.s);
     } catch {
       card.textContent =

@@ -23,17 +23,26 @@ export function manifestText(model, id, network) {
       !/^[0-9a-f]{64}$/.test(ref.sha))
   )
     throw Error("Verified Bitcoin inscription required");
+  const source = fs.readFileSync(
+    ["cw1", "cw2", "cw3", "cw4"].includes(model)
+      ? "public/engine-v1.js"
+      : "public/engine.js",
+    "utf8",
+  );
   if (ref) {
     const weights = JSON.parse(fs.readFileSync("public/" + model + ".json"));
-    const initial =
-      weights.rule === "excitable-v1"
-        ? "uint8[46080] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255"
-        : "uint8[15360] = 0; state[model.origin] = 255";
+    const initial = weights.repair
+      ? "uint8[76800] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255"
+      : weights.shape
+        ? "uint8[76800] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255; state[origin+46080] = state[origin+61440] = 128"
+        : weights.rule === "excitable-v1"
+          ? "uint8[46080] = 0; state[origin] = state[origin+15360] = state[origin+30720] = 255"
+          : "uint8[15360] = 0; state[model.origin] = 255";
     const bytes = JSON.stringify({
       format: "cellwork/1",
       model: weights,
       initial,
-      source: fs.readFileSync("public/engine.js", "utf8"),
+      source,
     }).replace(
       /[^\x00-\x7f]/g,
       (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
@@ -46,7 +55,7 @@ export function manifestText(model, id, network) {
     id,
     m.id,
     m.sha,
-    sha(fs.readFileSync("public/engine.js")),
+    sha(source),
     ref?.id || "uninscribed",
     ref?.sha || "none",
   ].join(":");

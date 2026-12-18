@@ -109,11 +109,33 @@ function fitMargins(shape) {
   }
   return table;
 }
+// The frontier integrates contributions from living neighbors. The learned
+// conductance reads energy, directional gradients, wave, density, stress and substrate.
+export function conductance(net, n, terrain, energy, wave, stress, dx, dy) {
+  let v = net.bias * 1024;
+  for (let j = 0; j < net.units.length; j++) {
+    const u = net.units[j];
+    const h = Math.max(
+      0,
+      u[0] * n * 128 +
+        u[1] * terrain * 4 +
+        u[2] * energy * 4 +
+        u[3] * wave * 4 +
+        u[4] * stress * 4 +
+        u[5] * dx * 4 +
+        u[6] * dy * 4 +
+        u[7] * 1024,
+    );
+    v += (u[8] * h) / 1024;
+  }
+  return Math.max(0, Math.min(255, Math.round(v / 4096)));
+}
 function pulse(c) {
   const a = c.s,
     b = c.next,
     env = c.env,
     lut = c.lut;
+  if (c.m.repair) b.fill(0, 3 * N);
   let live = 0,
     changed = 0,
     firing = 0,
@@ -123,6 +145,9 @@ function pulse(c) {
     const x = i % W;
     const left = x ? i - 1 : -N * 4,
       right = x < W - 1 ? i + 1 : -N * 4;
+    let wave = 0,
+      burden = 0;
+    const repair = c.m.repair;
     let n = 0,
       excited = 0,
       peak = 0,
@@ -135,6 +160,12 @@ function pulse(c) {
         const id = (j === 0 ? i : j < 0 ? left : right) + offset;
         if (id < 0 || id >= N || !a[id]) continue;
         n++;
+        if (repair && !a[i]) {
+          wave += a[id + N];
+          burden += a[id + 4 * N];
+          dx += j * a[id];
+          dy += k * a[id];
+        }
         if (a[id + N] >= 205) excited++;
         const v = a[id] - (k && j ? 2 : 0);
         if (v > peak) {
@@ -184,6 +215,51 @@ function pulse(c) {
             drain,
         );
       }
+      if (repair) {
+        if (!p && energy) {
+          const incoming = conductance(
+            repair,
+            n,
+            env[i],
+            peak,
+            Math.round(wave / n),
+            Math.round(burden / n),
+            Math.round(dx / n),
+            Math.round(dy / n),
+          );
+          const reserve = a[i + 3 * N] + incoming;
+          if (reserve < 255) {
+            b[i + 3 * N] = reserve;
+            energy = 0;
+          } else {
+            b[i + 3 * N] = 0;
+            b[i + 4 * N] = Math.min(255, Math.round(burden / n) + 58);
+          }
+        } else if (p && energy) {
+          // Newly exposed tissue spends energy on neighbors that are trying to grow.
+          let demand = 0;
+          if (n < 8)
+            for (let y = -1; y <= 1; y++)
+              for (let x0 = -1; x0 <= 1; x0++) {
+                const j = i + y * W + x0;
+                if (
+                  j >= 0 &&
+                  j < N &&
+                  x + x0 >= 0 &&
+                  x + x0 < W &&
+                  a[j + 3 * N]
+                )
+                  demand++;
+              }
+          const stress = Math.max(
+            0,
+            Math.min(255, a[i + 4 * N] - 3 + demand * 5),
+          );
+          if (!source && stress > 90)
+            energy = Math.max(0, energy - Math.floor(stress / 40));
+          b[i + 4 * N] = energy ? stress : 0;
+        }
+      }
       if (energy > 0) {
         const drive = lut[idx + 1];
         const fire =
@@ -195,7 +271,14 @@ function pulse(c) {
         if (nextSignal >= 205) firing++;
       }
     }
-    if (energy !== p || signal !== nextSignal || debt !== nextDebt) changed++;
+    if (
+      energy !== p ||
+      signal !== nextSignal ||
+      debt !== nextDebt ||
+      (repair &&
+        (a[i + 3 * N] !== b[i + 3 * N] || a[i + 4 * N] !== b[i + 4 * N]))
+    )
+      changed++;
     if (energy) {
       live++;
       if (!p) births++;
@@ -227,7 +310,9 @@ export class Colony {
     this.firing = 0;
     this.pulsed = m.rule === "excitable-v1";
     this.margins = m.shape ? fitMargins(m.shape) : null;
-    this.s = new Uint8Array(this.margins ? 5 * N : this.pulsed ? 3 * N : N);
+    this.s = new Uint8Array(
+      this.margins || m.repair ? 5 * N : this.pulsed ? 3 * N : N,
+    );
     if (this.margins) this.s[3 * N + m.origin] = this.s[4 * N + m.origin] = 128;
     this.s[m.origin] = 255;
     if (this.pulsed) {
@@ -298,6 +383,20 @@ export class Colony {
   }
   erase(ids) {
     let removed = 0;
+    if (this.m.repair) {
+      // The exposed rim retains damage in living tissue. Full erasure leaves no seed.
+      for (const i of ids) {
+        if (!this.s[i]) continue;
+        const x = i % W;
+        for (let y = -1; y <= 1; y++)
+          for (let j = -1; j <= 1; j++) {
+            const k = i + y * W + j;
+            if (k >= 0 && k < N && x + j >= 0 && x + j < W && this.s[k])
+              this.s[k + 4 * N] = Math.min(255, this.s[k + 4 * N] + 24);
+          }
+      }
+      for (const i of ids) this.s[i + 3 * N] = this.s[i + 4 * N] = 0;
+    }
     for (const i of ids)
       if (this.s[i]) {
         this.s[i] = 0;
@@ -359,7 +458,7 @@ export class Run {
             h.end = -1;
             this.active.delete(h);
           }
-        c.erase(cells);
+        c.erase(c.m.repair ? area : cells);
         const h = {
           cells,
           step: c.step,

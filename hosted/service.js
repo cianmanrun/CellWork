@@ -6,7 +6,7 @@ import {
   digest,
   validate,
 } from "./runtime/engine.js";
-import current from "./runtime/cw3.json" with { type: "json" };
+import current from "./runtime/cw5.json" with { type: "json" };
 import fs from "node:fs";
 import manifest from "./runtime/models.json" with { type: "json" };
 import { init, capture } from "./schema.js";

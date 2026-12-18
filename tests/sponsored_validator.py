@@ -125,6 +125,7 @@ try:
         assert status[:2]==["SEQUENCE","SELECTION"] and status[2]>0 and status[3]>0 and status[4]==10000,status
         print("Review refresh, empty selection and sequence conflict passed",flush=True)
         assert page.evaluate("async()=> (await fetch('/api/stroke',{method:'POST',body:'{}'})).status")==403
+        page.locator('.toolrack .segments button',has_text='16').click()
         box=page.locator('#grid').bounding_box()
         page.click('#grid',position=dict(x=box['width']*.59,y=box['height']*.50))
         requests_seen=[]
@@ -142,6 +143,7 @@ try:
             page.click('#choice0')
         assert page.evaluate('connectionCount===1 && signCount===1')
         cut=sent.value.post_data_json
+        assert cut["size"] == 16
         prior=page.evaluate("async p=>(await fetch('/api/send',{method:'POST',body:JSON.stringify(p)})).json()",cut)
         assert prior.get("reconciled"),prior
         assert page.evaluate("async p=>(await fetch('/api/send',{method:'POST',body:JSON.stringify(p)})).status",{**cut,"x":cut["x"]+1})==409

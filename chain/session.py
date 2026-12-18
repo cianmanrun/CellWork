@@ -74,7 +74,22 @@ def deploy_packet(call, payer, phase, record, guard, network=r.sol.GENESIS):
     return packet, signed
 
 
-def run(reviewed, stop, log, sponsor):
+def deployed(config):
+    """A recorded deployment can resume sponsorship only. Never redeploy on restart."""
+    record = r.read("record.json")
+    if not (r.DIR/"chain.json").exists() and "state" not in record:
+        return None
+    check(all(k in record for k in (*PHASES, "init", "origin", "generation"))
+          and "pending" not in record, "Incomplete deployment. Reconcile receipts first.")
+    chain = r.read("chain.json")
+    check(chain == dict(model="cw5", generation=config["previous"]+1,
+          program=record["program"], state=record["state"], init=record["init"],
+          origin=record["origin"], sponsor=config["sol"])
+          and chain["generation"] == record["generation"], "Deployment mismatch")
+    return chain
+
+
+def run(reviewed, stop, log, sponsor, resume=None):
     deadline = time.monotonic() + 6 * 3600
 
     def guard():
@@ -94,9 +109,18 @@ def run(reviewed, stop, log, sponsor):
 
     guard()
     c, p = reviewed
+    check(deployed(c) == resume, "Deployment changed. Reopen and review.")
+    if resume is not None:
+        check(sponsor, "Sponsorship consent required")
     btc, payer = keys.derive(keys.unlock())
     check(str(payer.pubkey()) == c["sol"] and script.p2tr(btc.get_public_key()).address(
         keys.NETWORKS["main"]) == c["btc"], "Wallet mismatch")
+    if resume is not None:
+        del btc
+        guard()
+        from local_sponsor import serve
+        log("Resuming erase fees only. No deployment or inscription.")
+        return serve(payer, resume, r.DIR, stop, log)
     if not (r.DIR/"signed-btc.json").exists():
         log("Checking confirmed input at two Bitcoin nodes...")
         r.check_input(c)
@@ -170,6 +194,7 @@ def app():
         try:
             reviewed = verified_plan()
             c,p = reviewed
+            resume = deployed(c)
         except Exception as exc:
             messagebox.showerror("Release blocked",str(exc)[:160])
             root.destroy()
@@ -180,13 +205,20 @@ def app():
         def label(text, size=11, color="#eee"):
             tk.Label(root, text=text, fg=color, bg="#101010", font=("Segoe UI",size),
                      anchor="w",justify="left",wraplength=780).pack(fill="x",padx=24,pady=4)
-        label("CellWork    /    CW5    /    Mainnet",19,"#f7931a")
-        label(f"Bitcoin     {c['btc']}\nSolana      {c['sol']}")
-        label(f"One inscription   ·   {c['sats']:,} sat input   ·   {p['quote']['fees_sat']:,} sat miner fee\n"
-              f"Your wallet retains 10,000 sat with CW5 and {p['change_sat']:,} sat as change.")
-        label("Payload SHA-256    "+PAYLOAD+"\nProgram SHA-256    "+r.sol.IMAGE,9,"#aaa")
-        label(f"Solana generation {c['previous']+1}   ·   Program and state deployment up to 0.01 SOL.\n"
-              "Six hours to complete deployment. No recurring inscriptions or transfers to other wallets.")
+        if resume:
+            label("CellWork    /    Erase sponsorship",19,"#f7931a")
+            label("Solana mainnet    /    Fee payer\n"+resume["sponsor"])
+            label("Program    "+resume["program"]+"\nState          "+resume["state"],10,"#bbb")
+            label("0.00001 SOL per verified cut. The 0.15 SOL cumulative cap includes prior sessions. "
+                  "This session cannot deploy programs or publish Bitcoin inscriptions.")
+        else:
+            label("CellWork    /    CW5    /    Mainnet",19,"#f7931a")
+            label(f"Bitcoin     {c['btc']}\nSolana      {c['sol']}")
+            label(f"One inscription   ·   {c['sats']:,} sat input   ·   {p['quote']['fees_sat']:,} sat miner fee\n"
+                  f"Your wallet retains 10,000 sat with CW5 and {p['change_sat']:,} sat as change.")
+            label("Payload SHA-256    "+PAYLOAD+"\nProgram SHA-256    "+r.sol.IMAGE,9,"#aaa")
+            label(f"Solana generation {c['previous']+1}   ·   Program and state deployment up to 0.01 SOL.\n"
+                  "Six hours to complete deployment. No recurring inscriptions or transfers to other wallets.")
         enabled = tk.BooleanVar(value=True)
         confirmed = tk.BooleanVar(value=False)
         def option(var, text):
@@ -195,7 +227,7 @@ def app():
             b.pack(anchor="w",padx=24,pady=3)
             return b
         fees = option(enabled,"Sponsor verified erases for this generation only while open (0.15 SOL cumulative limit).")
-        ack = option(confirmed,"I backed up both wallets and verified this input holds no inscriptions or other assets.")
+        ack = option(confirmed,"I reviewed the fee payer and authorize this session." if resume else "I backed up both wallets and verified this input holds no inscriptions or other assets.")
         area = tk.Text(root,height=8,bg="black",fg="#ddd",wrap="word",font=("Consolas",10),state="disabled")
         area.pack(fill="both",expand=True,padx=24,pady=8)
         def log(text):
@@ -204,7 +236,7 @@ def app():
             area.see("end")
             area.config(state="disabled")
         def work(sponsor):
-            try: run(reviewed,stop,out.put,sponsor)
+            try: run(reviewed,stop,out.put,sponsor,resume)
             except Exception as exc:
                 detail = str(exc)[:150] if type(exc) is ValueError else type(exc).__name__
                 out.put("Paused: "+detail+". Check receipts before resuming.")
@@ -222,8 +254,8 @@ def app():
         def approve():
             nonlocal active
             if active: return
-            if not confirmed.get():
-                messagebox.showwarning("Review first","Verify the backup and input checkbox before approval.")
+            if not confirmed.get() or (resume and not enabled.get()):
+                messagebox.showwarning("Review first","Review the authorization checkboxes before approval.")
                 return
             active=True
             stop.clear()
@@ -236,13 +268,13 @@ def app():
             else:root.destroy()
         bar=tk.Frame(root,bg="#101010")
         bar.pack(fill="x",padx=24,pady=14)
-        start=tk.Button(bar,text="Approve & publish on mainnet",bg="#f7931a",fg="black",
+        start=tk.Button(bar,text="Resume sponsorship" if resume else "Approve & publish on mainnet",bg="#f7931a",fg="black",
             command=approve,font=("Segoe UI",12),padx=14,pady=6)
         start.pack(side="left")
         tk.Button(bar,text="Stop / close",command=cancel,font=("Segoe UI",12),padx=14,pady=6).pack(side="right")
         root.protocol("WM_DELETE_WINDOW",cancel)
         log("Ready for owner approval. Opening this window does not sign or spend.")
-        log("Funding outpoint: "+c["txid"]+":"+str(c["vout"]))
+        if not resume: log("Funding outpoint: "+c["txid"]+":"+str(c["vout"]))
         tick()
         root.mainloop()
 

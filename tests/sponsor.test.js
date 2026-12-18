@@ -173,11 +173,26 @@ test("Relay accepts only the approved erase, both signatures and the exact relea
   const now = Date.now();
   await q`insert into cellwork.runs(id,sha,started,summary) values (3,'cw5',${now},${JSON.stringify({ count: 0 })})`;
   await q`insert into cellwork.sponsored values (${ticket.request},null,10000,${p.actor},'example',${now},3,1)`;
-  await q`insert into cellwork.relay values (${ticket.request},${JSON.stringify(p)},${now})`;
+  await q`insert into cellwork.relay(request,job,created) values (${ticket.request},${JSON.stringify(p)},${now})`;
   process.env.CELLWORK_SPONSOR_LIMIT = "20000";
   assert.equal(await lib.available(q, 3, Date.now()), false);
+  const { resolveReceipt } = await import(pathToFileURL(dir + "/chain.js"));
+  const saved = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = saved;
+  });
+  globalThis.fetch = async (_, { body }) => {
+    assert.equal(JSON.parse(body).method, "getBlockHeight");
+    return Response.json({ result: 100 });
+  };
+  const stage = async (request) =>
+    (await resolveReceipt(q, undefined, request)).data.stage;
+  assert.equal(await stage(ticket.sig), "not_received");
+  assert.equal(await stage(ticket.request), "queued");
   assert.deepEqual((await lib.relay(q, plan, { operation: "next" })).job, p);
+  assert.equal(await stage(ticket.request), "checking");
   assert.equal(await lib.available(q, 3, Date.now()), true);
+  assert.equal(await lib.available(q, 3, Date.now() + 21000), false);
   assert.equal(await lib.available(q, 3, Date.now() + 46000), false);
   process.env.CELLWORK_SPONSOR_LIMIT = "10000";
   assert.equal(await lib.available(q, 3, Date.now()), false);

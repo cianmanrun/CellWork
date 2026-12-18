@@ -158,5 +158,27 @@ with sync_playwright() as pw:
     assert p.evaluate("opens===2 && !signs && !posts")
     print("late registration, connection only, account change and removal PASS")
     p.close()
+    p=b.new_page()
+    p.goto(origin+"/")
+    messages=p.evaluate("""async()=>{
+      const {receipt}=await import('/wallet.js');
+      const key='cellwork-pending', notes=[];
+      for(const stage of ['queued','checking','not_received','signed','failed']){
+        const item={request:'test-proof',height:50,generation:4};
+        if(['signed','failed'].includes(stage)) item.sig='test-signature';
+        localStorage.setItem(key,JSON.stringify(item));
+        window.fetch=async(url,init)=>{
+          if(init.method||!url.includes('/api/receipt?')) throw Error('unexpected request');
+          return Response.json({stage,status:stage==='failed'?'failed':'unknown',height:51});
+        };
+        await receipt((text,sticky)=>{if(sticky) notes.push(text)});
+        if(localStorage.getItem(key)) throw Error('expired request retained');
+      }
+      return notes
+    }""")
+    assert len(messages)==5 and all('You paid 0 SOL.' in m for m in messages),messages
+    assert all(term in m for term,m in zip(['waiting','picked up','did not receive','without confirmation','rejected'],messages)),messages
+    print("Receipt expiry, delivery, sponsorship and on-chain error distinctions PASS")
+    p.close()
     b.close()
 server.shutdown()

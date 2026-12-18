@@ -1,6 +1,8 @@
 """Outbound-only fee worker. Never opens a wallet, signs a transfer or accepts deployment requests."""
 import base64
 import json
+import os
+from urllib.parse import urlparse
 import sqlite3
 import struct
 import time
@@ -89,6 +91,40 @@ def approve_erase(chain, job, payer, db, guard, call=r.rpc, network=r.sol.GENESI
     return {"request":request,"wire":wire}
 
 
+class ReadRPC:
+    """Keep the verified HTTPS connection warm. No submission method exists here."""
+    allowed = {"getGenesisHash", "getAccountInfo", "getFeeForMessage", "getBalance",
+               "simulateTransaction"}
+
+    def __init__(self, session, stop):
+        self.session = session
+        self.stop = stop
+        self.url = os.environ.get("SOLANA_RPC", "https://api.mainnet-beta.solana.com")
+        check(urlparse(self.url).scheme == "https", "HTTPS RPC required")
+        self.method = None
+
+    def __call__(self, method, *params):
+        check(method in self.allowed, "Read-only RPC required")
+        self.method = method
+        for attempt in range(3):
+            check(not self.stop.is_set(), "Stopped")
+            try:
+                response = self.session.post(self.url, json={
+                    "jsonrpc":"2.0", "id":1, "method":method, "params":params,
+                }, timeout=(3,4), allow_redirects=False)
+                if response.status_code in (429,500,502,503,504):
+                    response.raise_for_status()
+                check(response.status_code == 200, "RPC rejected " + method)
+                data = response.json()
+                check("result" in data and not data.get("error"), "RPC rejected " + method)
+                self.method = None
+                return data["result"]
+            except requests.RequestException:
+                if attempt == 2:
+                    raise
+                self.stop.wait(0.4 * (2 ** attempt))
+
+
 def serve(payer, chain, home, stop, log):
     record = r.read("record.json")
     expected = dict(model="cw5",generation=record["generation"],program=record["program"],
@@ -101,8 +137,12 @@ def serve(payer, chain, home, stop, log):
     def guard():
         check(not stop.is_set() and not (home/"RETIRED").exists() and r.read("chain.json")==chain,
               "Sponsorship stopped")
+    transport = requests.Session()
+    node = requests.Session()
+    call = ReadRPC(node, stop)
     def relay(data):
-        res = requests.post(URL,json=data,headers=headers,allow_redirects=False,timeout=12)
+        res = transport.post(URL, json=data, headers=headers, allow_redirects=False,
+                             timeout=(3, 12 if data["operation"] == "submit" else 4))
         check(res.status_code == 200, "Waiting for hosted activation or RPC")
         return res.json()
     last = None
@@ -110,18 +150,29 @@ def serve(payer, chain, home, stop, log):
         while not stop.is_set():
             guard()
             try:
+                stage = "Fetch"
                 job = relay({"operation":"next"})["job"]
                 if job:
-                    paid = approve_erase(chain,job,payer,db,guard)
+                    stage = "Verification"
+                    call.method = None
+                    log("Checking signed erase " + str(job["seq"]))
+                    paid = approve_erase(chain,job,payer,db,guard,call)
+                    stage = "Receipt submission"
                     guard()
                     response = relay({"operation":"submit",**paid})
                     note = "Submitted erase "+str(job["seq"])+": "+response["sig"]
                 else: note = "Sponsorship active. Waiting for signed erases."
-                pause = 4
+                pause = 2 if job else 4
             except (requests.RequestException, KeyError, ValueError, TypeError) as exc:
-                note = str(exc)[:100] if type(exc) is ValueError else "Relay unavailable. Retrying."
-                pause = 12
+                if stage == "Verification" and call.method:
+                    stage = call.method
+                detail = str(exc)[:100] if type(exc) is ValueError else type(exc).__name__
+                note = stage + ": " + detail + ". Rechecking the queue."
+                pause = 2 if isinstance(exc, requests.RequestException) else 6
             if last != note: log(note)
             last = note
             stop.wait(pause)
-    finally: db.close()
+    finally:
+        db.close()
+        node.close()
+        transport.close()

@@ -73,10 +73,29 @@ export async function receipt(feedback) {
   const pending = JSON.parse(localStorage.getItem(key) || "null");
   if (!pending) return false;
   let { sig, height } = pending;
-  for (let i = 0; i < 25; i++) {
-    const r = await get(
-      "/api/receipt?" + (sig ? "tx=" + sig : "request=" + pending.request),
+  const deadline = Date.now() + 110000;
+  const ours = () => {
+    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    return (
+      !!saved &&
+      (pending.request ? saved.request === pending.request : saved.sig === sig)
     );
+  };
+  while (Date.now() < deadline && ours()) {
+    let r;
+    try {
+      r = await get(
+        "/api/receipt?" + (sig ? "tx=" + sig : "request=" + pending.request),
+      );
+    } catch {
+      feedback(
+        "Receipt service disconnected. Rechecking the same request. Do not sign again.",
+        true,
+      );
+      await new Promise((f) => setTimeout(f, 2200));
+      continue;
+    }
+    if (!ours()) return false;
     if (!sig && r.sig) {
       sig = r.sig;
       pending.sig = sig;
@@ -88,7 +107,22 @@ export async function receipt(feedback) {
       (r.status === "unknown" && r.height > height)
     ) {
       localStorage.removeItem(key);
-      feedback("Failed or expired. Review the selection again.");
+      const reason =
+        r.status === "failed"
+          ? "Solana rejected the transaction. See the receipt for details."
+          : sig
+            ? "The transaction expired without confirmation. Check the receipt before retrying."
+            : r.stage === "not_received"
+              ? "Your wallet signed, but CellWork did not receive the request before it expired."
+              : r.stage === "checking"
+                ? "The fee service picked up your cut but did not return a signature in time."
+                : "The cut expired while waiting for CellWork’s fee service.";
+      feedback(
+        reason +
+          (pending.request ? " You paid 0 SOL." : "") +
+          (!sig ? " Review the cut again." : ""),
+        true,
+      );
       return false;
     }
     if (r.status === "finalized") {
@@ -99,18 +133,25 @@ export async function receipt(feedback) {
     feedback(
       (r.status === "confirmed"
         ? "Confirmed"
-        : !sig
-          ? "Waiting for project fee signature"
-          : "Checking original transaction") +
+        : sig
+          ? "Checking original transaction"
+          : r.stage === "not_received"
+            ? "Checking delivery to CellWork"
+            : r.stage === "checking"
+              ? "CellWork is verifying your cut and fee"
+              : "Wallet signed. Waiting for CellWork to pay the fee") +
         " · " +
         (sig || pending.request).slice(0, 10) +
         "…",
+      true,
     );
-    await new Promise((f) => setTimeout(f, 1200));
+    await new Promise((f) => setTimeout(f, 1800));
   }
-  feedback(
-    "Still pending. Review again to check this signature. Do not resubmit.",
-  );
+  if (ours())
+    feedback(
+      "Still pending. Check the existing receipt before signing again.",
+      true,
+    );
   return false;
 }
 function compatible(chain) {
@@ -475,7 +516,7 @@ export async function wallet(g, p, feedback) {
     } catch (err) {
       if (sponsor && err.message === "Sponsorship unavailable") {
         localStorage.removeItem(key);
-        feedback(sponsorMessage(err.code) + " Nothing was sent.");
+        feedback(sponsorMessage(err.code) + " Nothing was sent.", true);
         return false;
       }
       // If submission was interrupted, resolve the original request by its signature.
@@ -581,6 +622,6 @@ function sponsorMessage(code) {
     case "VALIDATION":
       return "The service could not validate this cut. Check the live record.";
     default:
-      return "Fee sponsorship is unavailable. CellWork will not charge your wallet.";
+      return "Fee sponsorship is unavailable. Try again later. You do not need to add SOL.";
   }
 }

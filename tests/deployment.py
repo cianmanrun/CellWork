@@ -52,7 +52,27 @@ for change in [dict(x=74),dict(size=32),dict(seq=2),dict(actor=address),dict(raw
     try:reconstruct(chain,{**job,**change})
     except ValueError:pass
     else:raise ValueError("unsafe erase accepted")
-result=approve_erase(chain,job,payer,db,lambda:None,rpc,network)
+# Exercise the desktop reader over the local validator, including a dropped
+# first RPC response. Credentials and production RPC are never used.
+import threading
+from local_sponsor import ReadRPC
+class Link:
+    dropped = False
+    def post(self, url, **opts):
+        assert opts["json"]["method"] in ReadRPC.allowed
+        if not self.dropped:
+            self.dropped = True
+            raise requests.ReadTimeout()
+        return session.post("http://127.0.0.1:18899", **opts)
+link=Link()
+call=ReadRPC(link, threading.Event())
+try:
+    call("sendTransaction")
+    raise AssertionError("writer accepted")
+except ValueError:
+    pass
+result=approve_erase(chain,job,payer,db,lambda:None,call,network)
+assert link.dropped and call.method is None
 assert result==approve_erase(chain,job,payer,db,lambda:None,rpc,network)
 assert db.execute("select sum(fee) from charges").fetchone()[0]==10000
 confirm(rpc("sendTransaction",result["wire"],{"encoding":"base64","preflightCommitment":"confirmed"}))

@@ -58,12 +58,13 @@ export async function relay(db, plan, body) {
   if (body.operation === "next") {
     await db`insert into cellwork.workers values (${plan.generation},${now})
       on conflict (generation) do update set seen=excluded.seen
-      where cellwork.workers.seen < ${now - 12000}`;
+      where cellwork.workers.seen < ${now - 6000}`;
     const [item] =
-      await db`select j.job from cellwork.relay j join cellwork.sponsored s using(request)
+      await db`update cellwork.relay set fetched=coalesce(fetched,${now}) where request=(
+      select j.request from cellwork.relay j join cellwork.sponsored s using(request)
       join cellwork.runs r on r.id=s.generation
       where s.generation=${plan.generation} and s.sig is null and s.created>${now - 60000}
-      and r.stop is null and s.seq=(r.summary->>'count')::int+1 order by s.created limit 1`;
+      and r.stop is null and s.seq=(r.summary->>'count')::int+1 order by s.created limit 1) returning job`;
     return { job: item?.job || null };
   }
   if (
@@ -92,7 +93,7 @@ export async function available(tx, generation, now) {
     await tx`select seen,(select coalesce(sum(amount),0) from cellwork.sponsored) as used from cellwork.workers where generation=${generation}`;
   return Boolean(
     state &&
-    Number(state.seen) >= now - 45000 &&
+    Number(state.seen) >= now - 20000 &&
     Number(state.used) + 10000 <= limit,
   );
 }

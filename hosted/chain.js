@@ -81,12 +81,21 @@ export async function lookup(db, route, signature, request) {
   return resolveReceipt(db, signature, request);
 }
 export async function resolveReceipt(db, signature, request) {
+  let stage;
   if (request) {
     if (typeof request !== "string" || decode(request).length !== 64)
       return issue(400, "Invalid reference");
     const [found] =
-      await db`select sig from cellwork.sponsored where request=${request}`;
+      await db`select s.sig, s.created, j.fetched from cellwork.sponsored s
+        left join cellwork.relay j using(request) where s.request=${request}`;
     signature = found?.sig;
+    stage = !found
+      ? "not_received"
+      : signature
+        ? "signed"
+        : found.fetched
+          ? "checking"
+          : "queued";
   }
   if (
     (!request || signature) &&
@@ -105,11 +114,12 @@ export async function resolveReceipt(db, signature, request) {
     data: {
       height,
       sig: signature,
+      stage,
       status: value?.err ? "failed" : value?.confirmationStatus || "unknown",
     },
   };
 }
-async function reserve(tx, g, r, p, client, now) {
+async function blocked(tx, g, p, client, now) {
   const limit = Number(process.env.CELLWORK_SPONSOR_LIMIT);
   if (!Number.isSafeInteger(limit) || limit < 10000) return denied();
   const [used] = await tx`select coalesce(sum(amount),0) as spend,
@@ -119,6 +129,8 @@ async function reserve(tx, g, r, p, client, now) {
   if (Number(used.spend) + 10000 > limit) return denied("BUDGET");
   if (Number(used.recent)) return denied("COOLDOWN");
   if (Number(used.inflight)) return denied("IN_FLIGHT");
+}
+async function reserve(tx, g, r, p, client, now) {
   const binary = await checkProgram(g.config.program, rpc, "confirmed");
   if (binary.slot > g.config.origin) throw Error("Program upgraded");
   if (remoteEnabled()) {
@@ -129,7 +141,7 @@ async function reserve(tx, g, r, p, client, now) {
     );
     await tx`insert into cellwork.sponsored values (${request},null,10000,${p.actor},${client},${now},${g.id},${p.seq})`;
     await tx`delete from cellwork.relay where created<${now - 120000}`;
-    await tx`insert into cellwork.relay values (${request},${tx.json(p)},${now})`;
+    await tx`insert into cellwork.relay(request,job,created) values (${request},${tx.json(p)},${now})`;
     return { data: { request, queued: true } };
   }
   const ticket = await prepareSponsored(g, r, p, process.env.CELLWORK_FEE_KEY);
@@ -243,6 +255,10 @@ export async function operate({
     } catch {
       return denied("SELECTION");
     }
+    // Check contention both before asking the user to sign and again
+    // under the run lock before reserving a fee.
+    const refusal = await blocked(tx, g, selection, client, now);
+    if (refusal) return refusal;
     if (remoteEnabled() && !(await available(tx, g.id, now)))
       return denied("SPONSOR_UNAVAILABLE");
     if (route === "quote") {

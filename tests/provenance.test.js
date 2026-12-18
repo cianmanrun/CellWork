@@ -7,7 +7,7 @@ import { digest, run } from "../public/engine.js";
 import { checkProgram } from "../program.js";
 import { decode } from "../public/wire.js";
 
-const { run: g, receipt: r } = JSON.parse(readFileSync("public/devnet.json"));
+const { run: g, receipt: r } = JSON.parse(readFileSync("tests/fixtures/devnet.json"));
 const e = g.events[0];
 
 test("Public Devnet evidence validates both signers, fee, exact region and five-step recovery", async () => {

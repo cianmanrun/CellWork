@@ -1,4 +1,7 @@
-import { get, btn, stat, esc, on, $, notice } from "./ui.js";
+import { get, stat, esc, hosted, networkLabel } from "./ui.js";
+import { dialog, picker, riskError } from "./wallet-dialog.js";
+import { valid } from "./engine.js";
+import { pub } from "./wire.js";
 import { message, verifySigned, verifyPartial } from "./wire.js";
 const wallets = new Set();
 const api = {
@@ -7,30 +10,35 @@ const api = {
     return () => items.forEach((w) => wallets.delete(w));
   },
 };
-addEventListener("wallet-standard:register-wallet", (e) => e.detail(api));
+addEventListener("wallet-standard:register-wallet", (e) => {
+  if (typeof e.detail === "function") e.detail(api);
+});
 dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
-function choose(label, html, choices) {
-  return new Promise((resolve) => {
-    const d = document.createElement("dialog");
-    d.innerHTML =
-      "<h3>" +
-      label +
-      "</h3>" +
-      html +
-      '<div class="controls">' +
-      choices.map((s, i) => btn("choice" + i, esc(s))).join("") +
-      btn("cancelTx", "Cancel", "text") +
-      "</div>";
-    document.body.append(d);
-    choices.forEach((_, i) => on("choice" + i, () => d.close(String(i))));
-    on("cancelTx", () => d.close());
-    d.onclose = () => {
-      d.remove();
-      resolve(d.returnValue === "" ? -1 : +d.returnValue);
-    };
-    d.showModal();
-  });
+// Pin the published deployment separately from the API supplying the live run.
+export function permitted(g, p) {
+  if (!hosted) return true;
+  return (
+    window.self === window.top &&
+    window.isSecureContext &&
+    g.network === "mainnet-beta" &&
+    g.id === 4 &&
+    g.model === "cw5" &&
+    g.sha ===
+      "3ec684f20c1cc9892fa0ddc4d8e312fac7c01c5e0e84d7fb4add608f46aef547" &&
+    g.config.program === "9mRPdm6uWL3tMBDtu8fewKmSM74jYRywRSdvPgq32Uza" &&
+    g.config.state === "G5kng7pMtjQUJNC73KjFT4iBgD32vdt5zMgkstkBjSUE" &&
+    g.config.sponsor === "8VYRE5Rq5PmErgVtu8QPNmovADJchCv6pRrYnK9BQ1Yx" &&
+    g.config.origin === 482866784 &&
+    g.config.init ===
+      "53GC2iJrgkcgXTqY49vPRaPVtPSBHBxAcEHfJyLyg6BZwMniYuAiywLymphHNtTXcBn7gLshgXYmdXQ2DXDvQP9s" &&
+    valid(p) &&
+    p.generation === g.id &&
+    p.seq === g.count + 1 &&
+    g.synced &&
+    g.stop === null
+  );
 }
+let securityStop = false;
 const key = "cellwork-pending";
 async function bounded(p) {
   let timeout;
@@ -91,23 +99,33 @@ export async function receipt(feedback) {
 }
 export async function wallet(g, p, feedback) {
   if (localStorage.getItem(key)) return receipt(feedback);
-  const chain =
-    "solana:" + (g.network === "mainnet-beta" ? "mainnet" : g.network);
-  const options = [...wallets].filter(
-    (w) =>
-      w.chains.includes(chain) &&
-      w.features["standard:connect"] &&
-      w.features["solana:signTransaction"],
-  );
-  if (!options.length) {
-    feedback("No compatible Solana Wallet Standard wallet on this network.");
+  if (securityStop || !permitted(g, p)) {
+    feedback(
+      securityStop
+        ? "Wallet security warning. Connection stopped."
+        : "Could not verify this deployment or selection. No wallet request made.",
+    );
     return false;
   }
-  const i = await choose(
-    "Connect a wallet",
-    "<p>" + chain + "</p>",
-    options.map((w) => w.name),
-  );
+  const chain =
+    "solana:" + (g.network === "mainnet-beta" ? "mainnet" : g.network);
+  const options = [...wallets].filter((w) => {
+    try {
+      return (
+        typeof w?.name === "string" &&
+        w.name.length > 0 &&
+        w.name.length <= 64 &&
+        Array.isArray(w.chains) &&
+        w.chains.includes(chain) &&
+        typeof w.features?.["standard:connect"]?.connect === "function" &&
+        typeof w.features?.["solana:signTransaction"]?.signTransaction ===
+          "function"
+      );
+    } catch {
+      return false;
+    }
+  });
+  const i = await picker(options, g.network);
   if (i < 0) return false;
   const w = options[i];
   feedback("Checking account…");
@@ -117,14 +135,19 @@ export async function wallet(g, p, feedback) {
     );
     const account = accounts.find((a) => a.chains.includes(chain));
     if (!account) throw Error("network");
+    pub(account.address);
     p.actor = account.address;
     const sponsor = g.config.sponsor;
     const quote = await get("/api/quote", p);
-    const ok = await choose(
-      "Review transaction",
-      "<dl>" +
+    if (hosted && quote.fee !== 10000) throw Error("fee");
+    const ok = await dialog({
+      title: "Review transaction",
+      network: g.network,
+      selected: w,
+      content:
+        "<dl>" +
         stat("Account", esc(p.actor)) +
-        stat("Network", chain) +
+        stat("Network", esc(networkLabel(g.network))) +
         stat("Program", esc(g.config.program)) +
         stat("Generation", g.id) +
         stat("Region", p.x + ", " + p.y + " · " + p.size + " × " + p.size) +
@@ -140,8 +163,8 @@ export async function wallet(g, p, feedback) {
           : "Network fees may apply on failure.") +
         "" +
         "</p>",
-      ["Sign and submit"],
-    );
+      action: "Sign and submit",
+    });
     if (ok < 0) return false;
     const fresh = await get("/api/quote", p);
     if (
@@ -150,7 +173,19 @@ export async function wallet(g, p, feedback) {
     )
       throw Error("changed");
     p.blockhash = fresh.blockhash;
-    const msg = message({ ...p, ...g.config });
+    if (!permitted(g, p)) throw Error("changed");
+    const msg = message({
+      program: g.config.program,
+      state: g.config.state,
+      sponsor,
+      actor: p.actor,
+      blockhash: fresh.blockhash,
+      generation: g.id,
+      seq: p.seq,
+      x: p.x,
+      y: p.y,
+      size: p.size,
+    });
     const [{ signedTransaction: raw }] = await bounded(
       w.features["solana:signTransaction"].signTransaction({
         account,
@@ -198,7 +233,16 @@ export async function wallet(g, p, feedback) {
     }
     return await receipt(feedback);
   } catch (e) {
-    if (e.message === "Sponsorship unavailable") {
+    if (riskError(e)) {
+      securityStop = true;
+      feedback(
+        w.name + " blocked this request for security. Nothing was submitted.",
+        true,
+      );
+
+      return false;
+    }
+    if (e?.message === "Sponsorship unavailable") {
       feedback(
         "Project fees are paused or the selection expired. No wallet fee was charged.",
       );
@@ -207,7 +251,7 @@ export async function wallet(g, p, feedback) {
     feedback(
       localStorage.getItem(key)
         ? "Status unknown. Check the original transaction before retrying."
-        : e.message === "expired"
+        : e?.message === "expired"
           ? "Selection expired. Select again."
           : "Signing canceled, timed out or account changed. Nothing was sent.",
     );

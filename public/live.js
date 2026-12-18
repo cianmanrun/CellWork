@@ -10,6 +10,7 @@ import {
   render,
   q,
   isStatic,
+  networkLabel,
 } from "./ui.js";
 import { elapsed } from "./clock.js";
 import { outcome, shortAddress } from "./attribution.js";
@@ -187,12 +188,7 @@ export async function live() {
       ? "New generation · View latest"
       : n + " new cut" + (n === 1 ? "" : "s") + " · Show latest";
     follow.textContent = page > 1 || paused ? "Show latest" : "Pause feed";
-    const network =
-      g.network === "community"
-        ? "Off-chain"
-        : g.network === "sandbox"
-          ? "Sandbox"
-          : g.network;
+    const network = networkLabel(g.network);
     status.textContent = [
       g.stop !== null
         ? "Archived"

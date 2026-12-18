@@ -5,6 +5,19 @@ const pages = document.documentElement.hasAttribute("data-pages");
 const service =
   document.querySelector('meta[name="cellwork-service"]')?.content || "";
 export const isStatic = pages && !service;
+export const hosted = pages && !!service;
+export const networkLabel = (n) =>
+  ({
+    "mainnet-beta": "Solana mainnet",
+    community: "Archived community run",
+    local: "Local run",
+    sandbox: "Sandbox",
+    testnet: "Solana Testnet",
+    devnet: "Solana Devnet",
+  })[n] || "Unknown network";
+export const bitcoinBlock = (id) =>
+  id === "cw5" ? "Bitcoin block 980,626" : "Bitcoin inscription";
+
 const base = pages ? new URL(".", import.meta.url).pathname.slice(0, -1) : "";
 export function site(url) {
   if (!pages || !url.startsWith("/")) return url;
@@ -118,6 +131,13 @@ export async function get(url, body) {
   );
   const j = await r.json();
   if (!r.ok) throw Error(j.error);
+  if (
+    url === "/api/runs" &&
+    Array.isArray(j) &&
+    (hosted || j.some((run) => run.network === "mainnet-beta"))
+  ) {
+    return j.filter((run) => run.network === "mainnet-beta");
+  }
   return j;
 }
 let worker,

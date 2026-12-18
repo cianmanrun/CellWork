@@ -1,6 +1,8 @@
 import {
   $,
   all,
+  networkLabel,
+  hosted,
   fmt,
   dt,
   site,
@@ -157,7 +159,7 @@ export function mountRecords(url) {
           " · " +
           g.model.toUpperCase() +
           " · " +
-          (g.network === "community" ? "Off-chain" : g.network);
+          networkLabel(g.network);
     $("#cut-info").textContent = notes;
     box.classList.toggle("ranking", ranked);
     if (!count)
@@ -263,17 +265,18 @@ export async function library() {
     get("/inscriptions.json"),
     get("/api/runs").catch(() => null),
   ]);
-  const list = m.models.filter((x) => /^cw[1-9][0-9]*$/.test(x.id));
+  const allModels = m.models.filter((x) => /^cw[1-9][0-9]*$/.test(x.id));
   const active = runs?.find((g) => g.stop === null)?.model;
   const registered = (item) =>
     /^[a-f0-9]{64}i[0-9]+$/.test(refs[item.id]?.id || "") &&
     /^[a-f0-9]{64}$/.test(refs[item.id]?.sha || "");
+  const list = hosted ? allModels.filter(registered) : allModels;
   main(
     title(
       "Models",
       "A model defines the rules. A generation is one run of those rules. Each specimen below grows from one cell for 100 steps without a cut.",
     ) +
-      `<div class="library-tools">${link("/training", "CW5 training record")}<span>${list.length} models · ${list.filter(registered).length} Bitcoin inscriptions</span><label>Show <select id="models-filter"><option value="all">All models</option><option value="btc">Inscribed</option><option value="open">Not inscribed</option></select></label></div>
+      `<div class="library-tools">${link("/training", "CW5 training record")}<span>${list.filter(registered).length} Bitcoin inscription${list.filter(registered).length === 1 ? "" : "s"}</span><label>Show <select id="models-filter"><option value="all">All models</option><option value="btc">Inscribed</option><option value="open">Not inscribed</option></select></label></div>
  <div id="catalogue"></div><p hidden id="models-empty">No matching models. ${link("/verify", "Check a run")}</p>`,
   );
   const catalogue = $("#catalogue");
@@ -293,7 +296,7 @@ export async function library() {
     try {
       const model = await load(id, item.sha),
         state = await compute(model, [], 100);
-      const parent = list.find((entry) => entry.sha === model.parent)?.id;
+      const parent = allModels.find((entry) => entry.sha === model.parent)?.id;
 
       card.innerHTML = `<figure>${grid("specimen-" + id)}<figcaption>Step 100 · ${fmt(state.live)} living</figcaption></figure>
  <div><div class="label">${id.toUpperCase()}${id === active ? " · Active generation" : ""}</div><h2>${esc(names[id] || "Trained successor")}</h2>
@@ -313,6 +316,7 @@ export async function library() {
     }
   }
   const filter = $("#models-filter");
+  if (hosted) filter.closest("label").remove();
   filter.onchange = () => {
     const cards = all(".model-row");
     cards.forEach(
@@ -322,10 +326,12 @@ export async function library() {
     );
     $("#models-empty").hidden = cards.some((c) => !c.hidden);
   };
-  filter.value = ["btc", "open"].includes(
-    new URLSearchParams(location.search).get("filter"),
-  )
-    ? new URLSearchParams(location.search).get("filter")
-    : "all";
+  filter.value = hosted
+    ? "btc"
+    : ["btc", "open"].includes(
+          new URLSearchParams(location.search).get("filter"),
+        )
+      ? new URLSearchParams(location.search).get("filter")
+      : "all";
   filter.onchange();
 }

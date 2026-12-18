@@ -1,6 +1,6 @@
 # A sponsored cut on Solana Devnet
 
-[Open the stored experiment in Verify](https://cianmanrun.github.io/CellWork/verify/?proof=devnet). This is a separate, archived Devnet run of CW3. It is excluded from the production generation list, rankings and counts. Its initialization memo explicitly says uninscribed. No real SOL or BTC was spent.
+[Archived test fixture](../tests/fixtures/devnet.json). This is a separate, archived Devnet run of CW3. It is excluded from the production generation list, rankings and counts. Its initialization memo explicitly says uninscribed. No real SOL or BTC was spent.
 
 | Evidence | Observation |
 | --- | --- |

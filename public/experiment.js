@@ -7,6 +7,8 @@ import {
   q,
   site,
   isStatic,
+  networkLabel,
+  bitcoinBlock,
   main,
   btn,
   title,
@@ -103,7 +105,12 @@ export async function experiment(shared, id) {
       : localLink(model, events, r.step, e?.seq || 0, pos);
   const tickMs = g?.config.tick || 65;
   const active = model.rule === "excitable-v1";
-  const badge = shared ? mode : "Local trial · No wallet needed";
+  const badge =
+    shared && g.network === "mainnet-beta"
+      ? bitcoinBlock(g.model) + " · Solana mainnet"
+      : shared
+        ? mode
+        : "Local trial · No wallet needed";
   const buttonLabel = community
     ? "Erase for all"
     : shared
@@ -160,16 +167,16 @@ export async function experiment(shared, id) {
   const liveChain = shared && g.network === "mainnet-beta";
   const purpose = liveChain
     ? "I inscribed a self-healing neural network on <strong>Bitcoin</strong> and gave everyone on <strong>Solana</strong> an eraser."
-    : "I’m building a public experiment. I plan to inscribe a tiny neural network on <strong>Bitcoin</strong>, then give everyone on <strong>Solana</strong> an eraser.";
+    : "The public colony uses a model inscribed on Bitcoin and records cuts on Solana. This independent copy does not affect it.";
   const stage = detail
     ? `<h1>Generation ${id}</h1>
-       <p>${mode} · ${g.network} · ${dt(g.started)}</p>
+       <p>${networkLabel(g.network)} · ${dt(g.started)}</p>
        <p>${g.stop === null ? "This colony is still alive." : g.reason === "extinct" ? "The last cell died." : "This run was closed by the operator."} Pick an event below to see what the colony looked like at that moment.</p>`
     : `<h1>One pixel against <br>the entire internet.</h1>
       <p class="mission">${purpose}</p>
       <p>One orange pixel grows into a colony of cells that can heal itself. Erase a corner and watch the surviving cells try to grow it back.</p>
       <p>What if someone on the other side of the world erases another piece before it heals?</p>
-      <p class="challenge">How long can it survive?</p>${liveChain ? '<p class="chain-links">' + link("/verify?model=" + model.version, "Bitcoin inscription") + " · " + link("https://explorer.solana.com/tx/" + encodeURIComponent(g.config.init), "Solana initialization") + "</p>" : ""}`;
+      <p class="challenge">How long can it survive?</p>${liveChain ? '<p class="chain-links">' + link("/verify?model=" + model.version, "Verify inscription") + " · " + link("https://explorer.solana.com/tx/" + encodeURIComponent(g.config.init), "Solana initialization") + "</p>" : ""}`;
   const playground = `<div class="playground" id="experiment" tabindex="-1">
       <div class="control-bar">
         <span id="badge">${badge}</span>
@@ -208,8 +215,8 @@ export async function experiment(shared, id) {
         <h2>What if the whole internet had an eraser?</h2>
         <p>I wondered how long a colony could survive if anyone could erase part of it. ${detail ? "You’re viewing the record of one generation." : community ? "Everyone here sees the same cells. We record each cut in a public log, off-chain." : !shared ? "This copy lives in your browser. Only you can hurt it." : sandbox ? "Everyone on this sandbox shares the same colony." : "Every finalized cut affects the same colony."}</p>
         <dl class="chains">
-        <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves" : "I plan to inscribe"} the network weights, seed cell and growth rules. Your browser runs the model.</dd></div>
-        <div><dt>Solana</dt><dd>${liveChain ? "We record" : "The plan is to record"} each cut’s location, size, timing and order so anyone can replay the damage.</dd></div>
+        <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves" : "The CW5 inscription preserves"} the network weights, seed cell and growth rules. Your browser and the shared server run the model.</dd></div>
+        <div><dt>Solana</dt><dd>${liveChain ? "We record" : "The public mainnet experiment records"} each cut’s location, size, timing and order so anyone can replay the damage.</dd></div>
         </dl>
       </div>
     </section>
@@ -313,10 +320,11 @@ export async function experiment(shared, id) {
     );
   }
   const canvas = $("#grid"),
-    feedback = (s) => {
+    feedback = (s, persist = false) => {
       clearTimeout(feedback.timer);
       set("feedback", s);
-      if (s) feedback.timer = setTimeout(() => set("feedback", ""), 5000);
+      if (s && !persist)
+        feedback.timer = setTimeout(() => set("feedback", ""), 5000);
     };
   let plotVisible = true;
   new IntersectionObserver(
@@ -547,8 +555,7 @@ export async function experiment(shared, id) {
           link(
             "https://explorer.solana.com/tx/" +
               encodeURIComponent(tx) +
-              "?cluster=" +
-              g.network,
+              (liveChain ? "" : "?cluster=" + encodeURIComponent(g.network)),
             "View receipt",
           ) + (found ? " · " + link(url(found), stepText(found.step)) : "");
       }
@@ -559,7 +566,7 @@ export async function experiment(shared, id) {
         connected
           ? community
             ? "Shared · Synced"
-            : g.network + " · " + "Synchronized"
+            : networkLabel(g.network) + " · Synchronized"
           : "Sync paused. Last checked " +
               dt(last) +
               " · " +

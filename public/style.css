@@ -1,3 +1,4 @@
+@import url("./wallet.css");
 @import url("./live.css");
 @font-face {
   font-family: Geist;
@@ -1770,13 +1771,11 @@ dialog::backdrop {
 }
 
 .proof-link,
-.devnet-note,
 .chain-evidence output {
   font: 12px/1.7 var(--mono);
   color: var(--sub);
 }
-.proof-link a,
-.devnet-note {
+.proof-link a {
   color: var(--accent);
 }
 .chain-evidence {
@@ -1795,47 +1794,136 @@ dialog::backdrop {
 }
 
 /* All six destinations stay on the same row even on smaller phones. */
-@media(max-width:920px){
-  .wrap nav{gap:10px}
-  .wrap nav a{font-size:11px}
-  .wrap{gap:12px}
+@media (max-width: 920px) {
+  .wrap nav {
+    gap: 10px;
+  }
+  .wrap nav a {
+    font-size: 11px;
+  }
+  .wrap {
+    gap: 12px;
+  }
 }
-@media(max-width:720px){
-  .wrap nav{gap:4px;flex-wrap:nowrap}
-  .wrap nav a{font-size:clamp(9px,2.85vw,12px)}
-  .wrap .address code{font-size:10px;letter-spacing:0;white-space:nowrap}
+@media (max-width: 720px) {
+  .wrap nav {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .wrap nav a {
+    font-size: clamp(9px, 2.85vw, 12px);
+  }
+  .wrap .address code {
+    font-size: 10px;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
 }
-@media(max-width:365px){
-  .wrap .address code{font-size:9px}
-  .wrap nav a{font-size:9px}
+@media (max-width: 365px) {
+  .wrap .address code {
+    font-size: 9px;
+  }
+  .wrap nav a {
+    font-size: 9px;
+  }
 }
 
-.layers{flex-wrap:wrap;row-gap:4px}
-
-.fit-stats {display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
-.fit-stats div {display:block;border:0}
-.fit-stats dd {font:22px var(--mono);margin-top:8px;text-align:left}
-.fit-controls,.fit-table>div {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.fit-controls h2{margin:0}
-#fit-chart{aspect-ratio:1200/330;margin-top:18px}
-.fit-table {margin:18px 0;font:12px/1.6 var(--mono)}
-.fit-table>div {display:grid;grid-template-columns:0.42fr repeat(2,minmax(0,1fr));border-top:1px solid var(--line);padding:12px 0}
-.fit-table>div:first-child {color:var(--sub)}
-.fit-pair{margin:24px 0 8px}
-.fit-caption,#parent-result{display:block;margin:18px 0}
-@media (max-width:640px){
-.fit-stats {grid-template-columns:repeat(2,1fr)}
-.fit-table {font-size:11px}
-.fit-controls {align-items:flex-start}
+.layers {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 
-.fit-stats>div{padding:0;align-self:start}
-.fit-stats dt{white-space:nowrap;font-size:12px}
-.fit-stats dd{padding:0}
-.fit-pair canvas{border:1px solid var(--line)}
-#parent-result + details{margin-bottom:20px}
+.fit-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+}
+.fit-stats div {
+  display: block;
+  border: 0;
+}
+.fit-stats dd {
+  font: 22px var(--mono);
+  margin-top: 8px;
+  text-align: left;
+}
+.fit-controls,
+.fit-table > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fit-controls h2 {
+  margin: 0;
+}
+#fit-chart {
+  aspect-ratio: 1200/330;
+  margin-top: 18px;
+}
+.fit-table {
+  margin: 18px 0;
+  font: 12px/1.6 var(--mono);
+}
+.fit-table > div {
+  display: grid;
+  grid-template-columns: 0.42fr repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.fit-table > div:first-child {
+  color: var(--sub);
+}
+.fit-pair {
+  margin: 24px 0 8px;
+}
+.fit-caption,
+#parent-result {
+  display: block;
+  margin: 18px 0;
+}
+@media (max-width: 640px) {
+  .fit-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .fit-table {
+    font-size: 11px;
+  }
+  .fit-controls {
+    align-items: flex-start;
+  }
+}
+
+.fit-stats > div {
+  padding: 0;
+  align-self: start;
+}
+.fit-stats dt {
+  white-space: nowrap;
+  font-size: 12px;
+}
+.fit-stats dd {
+  padding: 0;
+}
+.fit-pair canvas {
+  border: 1px solid var(--line);
+}
+#parent-result + details {
+  margin-bottom: 20px;
+}
 
 .intro .chain-links {
   margin-top: 14px;
   font: 12px/1.65 var(--mono);
+}
+
+@media (max-width: 540px) {
+  .control-bar #badge {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .control-bar .transport {
+    font-size: 11px;
+  }
 }

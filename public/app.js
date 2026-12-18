@@ -45,9 +45,9 @@ async function route() {
     return main(
       title("Privacy") +
         "<p>" +
-        "Local trials run in your browser. Pending transaction references stay on this device. Sharing a local replay discloses its coordinates and steps in the URL fragment." +
+        "Watching the colony needs no wallet. Connecting shares your public address with this site. When you request a fee quote, the service receives your address and the selected region. Pending transaction references stay on this device." +
         "</p><p>" +
-        "Community runs store public cut coordinates, sequence and timing. A keyed network identifier limits repeated cuts for five seconds. Hosting providers may keep request logs. On-chain runs also record public signer addresses. Signed Solana actions are public and permanent. No analytics, private keys or seed phrases are collected." +
+        "A signed erase records the region, order and signer on Solana. Public transactions are permanent. The service uses a keyed network identifier to limit repeat requests, and hosting providers may keep access logs. Bitcoin verification contacts mempool.space and Blockstream directly. CellWork never asks for your private key or recovery phrase." +
         "</p>",
     );
   main(

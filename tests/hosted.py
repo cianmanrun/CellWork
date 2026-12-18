@@ -1,4 +1,4 @@
-"""Browser smoke test. Only --cut explicitly submits one public, off-chain flank cut."""
+"""Read-only smoke test of the published CellWork mainnet UI."""
 import sys,os,json,time,subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
@@ -15,14 +15,14 @@ with sync_playwright() as pw:
         p.on('requestfailed',lambda r:print('request failed',r.url[:90],r.failure))
         p.on('response',lambda r:print(r.status,r.url[:100]) if r.status>399 or r.request.method=='POST' else None)
         p.goto(root,wait_until="domcontentloaded",timeout=50000)
-        try:expect(p.locator('#sync')).to_contain_text('Synced',timeout=30000)
+        try:expect(p.locator('#sync')).to_contain_text('Synchronized',timeout=30000)
         except Exception:
             print(p.inner_text('main')[:420],errors)
             raise
         p.wait_for_timeout(500)
-        assert p.locator('#badge').inner_text()=='Shared live · Off-chain'
+        assert p.locator('#badge').inner_text()=='Bitcoin block 980,626 · Solana mainnet'
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
-        assert 'building a public experiment.' in p.inner_text('.mission')
+        assert 'inscribed a self-healing neural network' in p.inner_text('.mission')
         assert 'heart' not in p.inner_text('.opening').lower()
         assert not p.locator('.origin-link').count()
         assert 'CW5' in p.inner_text('.record')
@@ -34,37 +34,17 @@ with sync_playwright() as pw:
     a.screenshot(path=out/'desktop.png')
     m.screenshot(path=out/'mobile.png')
     a.screenshot(path=out/'full.png',full_page=True)
-    if '--cut' in sys.argv:
-        n=int(a.inner_text('#damage'))
-        m.context.set_offline(True)
-        expect(m.locator('#sync')).to_contain_text('Sync paused',timeout=20000)
-        a.click('.segments button:last-child')
-        assert a.inner_text('#erase')=='Erase for all'
-        a.click('#erase')
-        try:expect(a.locator('#damage')).to_have_text(str(n+1),timeout=17000)
-        except Exception:
-            print(a.inner_text('.instruction'),errors)
-            raise
-        print(a.inner_text('#wound'),a.inner_text('#feedback'))
-        a.screenshot(path=out/'shared-cut.png')
-        m.context.set_offline(False)
-        expect(m.locator('#damage')).to_have_text(str(n+1),timeout=18000)
-        m.reload()
-        expect(m.locator('#damage')).to_have_text(str(n+1),timeout=18000)
-        print('cross-device reconnect and reload PASS')
-    if int(a.inner_text('#damage')):
-        expect(a.locator('#wound')).to_be_visible()
-        expect(m.locator('#wound')).to_be_visible()
-        with a.expect_download() as d:a.click('#download')
-        d.value.save_as(out/'record.json')
-        record=json.loads((out/'record.json').read_bytes())
-        subprocess.run(['node','tools/verify.js',str(out/'record.json')],check=True)
-        print('last cut',record['events'][-1])
-        m.goto(root+'verify/?id='+str(record['id']))
-        m.click('#check')
-        expect(m.locator('#result')).to_contain_text('match this record',timeout=60000)
-        a.locator('#wound-replay').click()
-        expect(a.locator('#delta')).to_contain_text('#',timeout=60000)
-        print('independent verification and replay PASS')
+    for client in [a,m]:
+        for path in ('verify/?model=cw5','live/','models/','generations/','methods/','training/','privacy/'):
+            client.goto(root+path,wait_until="domcontentloaded",timeout=45000)
+            expect(client.locator("main")).not_to_contain_text("Loading experiment",timeout=25000)
+            if path.startswith("verify"):expect(client.locator("#read-witness")).to_be_visible(timeout=20000)
+            if path.startswith("live"):expect(client.locator("#wall-status")).to_contain_text("Solana mainnet",timeout=25000)
+            if path.startswith("models"):expect(client.locator("#specimen-cw5")).to_be_visible(timeout=20000)
+            if path.startswith("generations"):expect(client.locator("#records")).to_contain_text("Solana mainnet",timeout=25000)
+            visible=client.inner_text("main")
+            assert not any(t in visible.lower() for t in ["test network","devnet","mainnet-beta","sandbox","not inscribed","the proposed bitcoin"]),path
+            assert client.evaluate("document.documentElement.scrollWidth<=innerWidth"),path
+            print(client.viewport_size["width"],path,"PASS",flush=True)
     assert not errors,errors
     b.close()

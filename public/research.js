@@ -1,5 +1,5 @@
 import { readReveal } from "./bitcoin-proof.js";
-import { verifyCut, receiptProof } from "./evidence.js";
+import { receiptProof } from "./evidence.js";
 import { elapsed } from "./clock.js";
 import {
   $,
@@ -8,6 +8,8 @@ import {
   path,
   site,
   isStatic,
+  networkLabel,
+  bitcoinBlock,
   main,
   btn,
   title,
@@ -72,9 +74,9 @@ export async function archive() {
       "Each generation starts with one pixel. See what happens when you change the size of a cut or give two colonies different rules for growing back.",
     ) +
       `<div class="row"><label for="filter">Shared records</label><select id="filter"><option>All runs</option><option>Active</option><option>Ended</option></select></div>
- <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW3 learned from examples of injured CW2 colonies. Does it heal faster? Check how many cells survive and how long each cut takes to close.</p>
+ <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW5 learned from damage to CW3 colonies. Does it repair the same wounds differently? Check how many cells survive and how long each cut takes to close.</p>
  <div class="controls"><select id="sample" aria-label="Damage series"><option>A new cut</option><option>Cuts used in training</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
- <select id="left" aria-label="A">${options(choices.indexOf("cw2"))}</select><select id="right" aria-label="B">${options(choices.indexOf("cw3"))}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
+ <select id="left" aria-label="A">${options(choices.indexOf("cw3"))}</select><select id="right" aria-label="B">${options(choices.indexOf("cw5"))}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
   );
   function list() {
     const f = $("#filter").selectedIndex;
@@ -83,7 +85,7 @@ export async function archive() {
         .filter((g) => !f || (g.stop === null ? 1 : 2) === f)
         .map(
           (g) =>
-            `<section class="split"><div><h3>${link("/generations/" + g.id, gen + " " + g.id)} · ${g.model.toUpperCase()}</h3><p>${g.network} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : dt(g.started + elapsed(g.config, g.stop))}</code></div><div><dl>${stat("Age", (elapsed(g.config, g.step) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
+            `<section class="split"><div><h3>${link("/generations/" + g.id, gen + " " + g.id)} · ${g.model.toUpperCase()}</h3><p>${esc(networkLabel(g.network))} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : dt(g.started + elapsed(g.config, g.stop))}</code></div><div><dl>${stat("Age", (elapsed(g.config, g.step) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
         )
         .join("") ||
       "<p>" + (runs.length ? "No matching records." : empty) + "</p>";
@@ -318,9 +320,9 @@ export async function methods() {
       text(
         "replay",
         "How can everyone reproduce a run?",
-        "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. Local and current community runs use 65 ms per step. A switch from the earlier 500 ms clock preserves the elapsed time of each prior step. Playback slows for 12 steps after a local cut. A community run uses an off-chain server clock and an ordered database journal. The sandbox defaults to 250 ms. A Solana run uses finalized slot offsets from initialization plus one. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
+        "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. The shared colony advances one step per finalized Solana slot, starting at step one in its initialization slot. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
         "<p>" +
-          "The proposed Bitcoin inscription would preserve the network, its starting state and the code for updating cells. Solana would order the cuts. Your browser computes the colony. A local run never writes to either chain." +
+          "Bitcoin block 980,626 stores the CW5 network, its seed and its update rules. Solana mainnet records the cuts in order. The shared server and your browser compute growth and repair from the same record." +
           " " +
           link("/verify", "Verify") +
           "</p>",
@@ -438,17 +440,13 @@ export async function verify() {
   main(
     title(
       verifyTitle,
-      "Did the colony really end up that way? Open a run file and press Recompute locally. Your browser will grow the colony again, repeat every cut and check whether the result matches.",
+      "Check the model stored on Bitcoin or replay a generation from its Solana record. Your browser computes the result from the first cell.",
     ) +
       `<form id="lookup" class="controls"><input aria-label="${gen}" placeholder="Generation or transaction" required maxlength="130"><button>Find record</button></form>
- <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check this site’s model", "text")}</div><p class="proof-link">${link("/verify?proof=devnet", "Inspect a signed Devnet cut")} · Test network, separate from the live colony.</p><div id="evidence" role="status"></div>`,
+ <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check this site’s model", "text")}</div><div id="evidence" role="status"></div>`,
   );
   const panel = $("#evidence");
-  async function show(
-    g,
-    focus = Number(q.get("event")),
-    archivedReceipt = null,
-  ) {
+  async function show(g, focus = Number(q.get("event"))) {
     const session = Symbol();
     panel.session = session;
     const report = (name) => (step) => {
@@ -475,14 +473,16 @@ export async function verify() {
       step: 0,
     };
     const tag = (v) => '<code class="hash">' + esc(v) + "</code>";
-    const net = esc(data.network);
+    const net = esc(networkLabel(data.network));
     const inscription = (await get("/inscriptions.json"))[m.version];
     const bitcoin = inscription
       ? link(
           "https://ordinals.com/content/" + encodeURIComponent(inscription.id),
           esc(inscription.id),
         ) +
-        " · Bitcoin mainnet · " +
+        " · " +
+        bitcoinBlock(m.version) +
+        " · " +
         Number(inscription.bytes) +
         " B " +
         tag(inscription.sha) +
@@ -492,7 +492,7 @@ export async function verify() {
         ) +
         " · Read the witness from two public Bitcoin explorers and compare its SHA-256 locally."
       : "This model comes from the website. There is no verified Bitcoin mainnet inscription for it yet.";
-    panel.innerHTML = `<section class="split"><div><div class="label">01 / Source</div><h2>${m.version.toUpperCase()} · ${net}</h2><p>Weights and initialization · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link("/engine.js", m.rule)}</p>${tag(sha)}<p>Initial state · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", "Training manifest")}</div></section>`;
+    panel.innerHTML = `<section class="split"><div><div class="label">01 / Source</div><h2>${m.version.toUpperCase()}${g ? " · " + net : inscription ? " · Bitcoin mainnet" : ""}</h2><p>Weights and initialization · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link(["cw1", "cw2", "cw3", "cw4"].includes(m.version) ? "/engine-v1.js" : "/engine.js", esc(m.rule))}</p>${tag(sha)}<p>Initial state · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", "Training manifest")}</div></section>`;
     if (inscription) {
       panel.insertAdjacentHTML(
         "beforeend",
@@ -550,9 +550,25 @@ export async function verify() {
       panel.insertAdjacentHTML(
         "beforeend",
         "<p>" +
-          "The model matches the fingerprint in the training record. To check an experiment, select Download run data on the experiment page, then open that file here." +
+          "The model matches the training record. Use Find record to inspect a generation or a Solana transaction." +
           "</p>",
       );
+      if (!isStatic) {
+        const runs = await get("/api/runs").catch(() => []);
+        const run = runs.find(
+          (row) => row.network === "mainnet-beta" && row.model === m.version,
+        );
+        if (run && panel.session === session)
+          panel.insertAdjacentHTML(
+            "beforeend",
+            '<p class="proof-link">' +
+              link(
+                "/verify?id=" + run.id,
+                "Verify generation " + run.id + " on Solana mainnet",
+              ) +
+              "</p>",
+          );
+      }
       return;
     }
     const validator = g.network === "local" && !!g.config?.init;
@@ -609,8 +625,9 @@ export async function verify() {
                   : link(
                       "https://explorer.solana.com/tx/" +
                         encodeURIComponent(e.tx) +
-                        "?cluster=" +
-                        g.network,
+                        (g.network === "mainnet-beta"
+                          ? ""
+                          : "?cluster=" + encodeURIComponent(g.network)),
                       esc(e.tx),
                     )) +
                 " · Slot " +
@@ -627,7 +644,7 @@ export async function verify() {
       const e = g.events[focus - 1];
       const row = all("#events .entry")[focus - 1];
       row.classList.add("selected-event");
-      if (!archivedReceipt) row.scrollIntoView({ block: "nearest" });
+      row.scrollIntoView({ block: "nearest" });
       $("#checkpoint").value = e.step;
       $("#events").insertAdjacentHTML(
         "afterend",
@@ -643,10 +660,10 @@ export async function verify() {
           );
         const evidence = document.createElement("div");
         evidence.className = "chain-evidence";
-        evidence.innerHTML = `<div class="label">${esc(g.network)} · Cut #${focus}</div><h3>Who signed and who paid?</h3>
+        evidence.innerHTML = `<div class="label">${esc(networkLabel(g.network))} · Cut #${focus}</div><h3>Who signed and who paid?</h3>
          <dl>${stat("Participant", esc(e.actor)) + stat("Fee payer", esc(g.config.sponsor)) + stat("Recorded slot", fmt(e.slot))}</dl>
          <p>${tx(g.config.init, "Initialization")} · ${tx(e.tx, "Erase transaction")}</p>
-         <p id="wire-status"></p>
+
          <div class="controls">${btn("check-solana", "Check on Solana")}<output id="chain-status">Queries the public Solana RPC. No wallet required.</output></div>`;
         $("#events").after(evidence);
         on("check-solana", async () => {
@@ -672,16 +689,6 @@ export async function verify() {
             control.disabled = false;
           }
         });
-        if (archivedReceipt) {
-          const wire = $("#wire-status");
-          try {
-            await verifyCut(g, e, archivedReceipt);
-            wire.textContent =
-              "Both signatures match the saved erase instruction. Check the network below for inclusion and fees.";
-          } catch {
-            wire.textContent = "The saved signatures could not be verified.";
-          }
-        }
       }
       on("repair-proof", async () => {
         $("#repair-proof").disabled = true;
@@ -812,16 +819,6 @@ export async function verify() {
       fail();
     }
   };
-  if (q.get("proof") === "devnet") {
-    const { run, receipt } = await get("/devnet.json");
-    if (run.network !== "devnet") return fail();
-    await show(run, 1, receipt);
-    $("#evidence").insertAdjacentHTML(
-      "afterbegin",
-      '<p class="devnet-note">Solana Devnet · Archived test run. This cut used test SOL and did not affect the public colony.</p>',
-    );
-    return;
-  }
   if (q.has("model")) return show();
   if (!isStatic && q.has("id")) return find(q.get("id"));
   const runs = await get("/api/runs").catch(() => []);

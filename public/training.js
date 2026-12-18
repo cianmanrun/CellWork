@@ -40,9 +40,9 @@ export async function training() {
       "Training record",
       "CW3 to CW5. Eight cuts from the shared colony supplied training examples. We set three more aside to test the new rule.",
     ) +
-      `<p class="label">Generation ${log.generation} · Off-chain source · Completed run</p>
+      `<p class="label">CW5 · Training complete</p>
  <dl class="fit-stats">${stat("Epochs", log.epochs.length) + stat("Wound samples", fmt(log.boundaryRows)) + stat("Generated samples", fmt(log.synthetic)) + stat("Final error", last.loss.toFixed(6))}</dl>
- <section><h2>What changed?</h2><p>CW3 could fill an empty spot as soon as a neighbor had enough energy. In CW5 a second network decides how much energy arrives at each step. Tissue on one side can grow faster than tissue on the other. A second cut can hit a rim that is still under stress.</p><p>The training data comes from a snapshot at step ${fmt(log.step)}. Samples from the wound edges are paired with four stress levels. The training target is a local rule for energy transfer. The network never sees a picture of a finished repair.</p>
+ <section><h2>What changed?</h2><p>CW3 could fill an empty spot as soon as a neighbor had enough energy. In CW5 a second network decides how much energy arrives at each step. Tissue on one side can grow faster than tissue on the other. A second cut can hit a rim that is still under stress.</p><p>The training data comes from a pre-release research snapshot of generation ${log.generation} at step ${fmt(log.step)}. Samples from the wound edges are paired with four stress levels. The training target is a local rule for energy transfer. The network never sees a picture of a finished repair.</p>
  <div class="fit-controls"><h2>Training error</h2><output id="epoch-value"></output></div>
  <canvas id="fit-chart" width="1200" height="330" role="img" aria-label="Mean squared training error by epoch, logarithmic scale"></canvas>
  <input type="range" aria-label="Training epoch" id="epoch" min="1" max="${last.epoch}" value="${last.epoch}">

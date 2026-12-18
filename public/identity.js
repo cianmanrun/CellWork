@@ -45,6 +45,21 @@ export function identity() {
   home.append(icon("CellWork", ""), "CellWork");
   footer.replaceChildren(home, privacy);
   function paint(data) {
+    data = {
+      error: data?.error,
+      ca:
+        typeof data?.ca === "string" &&
+        /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(data.ca)
+          ? data.ca
+          : null,
+      x:
+        typeof data?.x === "string" &&
+        /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/[A-Za-z0-9_]{1,15}\/?$/.test(
+          data.x,
+        )
+          ? data.x
+          : null,
+    };
     const fingerprint = JSON.stringify(data);
     if (previous === fingerprint) return;
     previous = fingerprint;

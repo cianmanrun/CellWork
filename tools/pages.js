@@ -11,12 +11,29 @@ if (!/^\/[A-Za-z0-9_\/-]*$/.test(url.pathname) || url.protocol !== "https:")
 const api = process.env.PUBLIC_API_ORIGIN || "";
 if (api && (new URL(api).protocol !== "https:" || new URL(api).origin !== api))
   throw Error("Expected HTTPS origin without credentials or path");
+const policy = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "worker-src 'self'",
+  "connect-src 'self' https://api.mainnet-beta.solana.com https://blockstream.info https://mempool.space " +
+    api,
+].join("; ");
 const html = fs
   .readFileSync(root + "/index.html", "utf8")
   .replace("<html ", "<html data-pages ")
   .replace(
     "<head>",
-    '<head><meta name="cellwork-service" content="' + api + '">',
+    '<head><meta name="cellwork-service" content="' +
+      api +
+      '"><meta http-equiv="Content-Security-Policy" content="' +
+      policy +
+      '">',
   )
   .replaceAll("__BASE__", url.origin + prefix)
   .replaceAll('href="/', 'href="' + prefix + "/")

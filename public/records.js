@@ -1,6 +1,7 @@
 import {
   $,
   modelText,
+  visualModel,
   all,
   networkLabel,
   hosted,
@@ -251,7 +252,6 @@ const names = {
   cw1: "Seed propagation",
   cw2: "Wound training",
   cw3: "Excitable tissue",
-  cw4: "Shape experiment",
   cw5: "Uneven repair",
 };
 const blurbs = {
@@ -259,7 +259,6 @@ const blurbs = {
   cw2: "Training adds two damaged states from Lab 1 to test how cells repair a wound.",
   cw3: "Energy, excitation and rest interact. A gap can close even when the colony has lost its energy source.",
   cw5: "After a cut, surviving cells send energy into the gap. CW1 uses two neural networks to decide how energy spreads and where cells grow back.",
-  cw4: "An archived experiment with two extra channels for distance from the seed and a learned growth boundary.",
 };
 // Use the same verified state and event order as the experiment. Never
 // substitute the fixed laboratory reference when a live read fails.
@@ -324,7 +323,9 @@ export async function library() {
     get("/inscriptions.json"),
     get("/api/runs").catch(() => null),
   ]);
-  const allModels = m.models.filter((x) => /^cw[1-9][0-9]*$/.test(x.id));
+  const allModels = m.models.filter(
+    (x) => visualModel(x.id) && /^cw[1-9][0-9]*$/.test(x.id),
+  );
   const current = runs?.find((g) => g.stop === null);
   const active = current?.model;
   const registered = (item) =>

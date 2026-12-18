@@ -59,8 +59,11 @@ async function route() {
 }
 route()
   .then(() => {
-    if (path === "/generations" && location.hash === "#assay")
-      $("#assay")?.scrollIntoView();
+    if (
+      path === "/generations" &&
+      ["#assay", "#compare-models"].includes(location.hash)
+    )
+      $(location.hash)?.scrollIntoView();
   })
   .catch(error);
 if (path !== "/")

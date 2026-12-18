@@ -1,6 +1,7 @@
 import {
   $,
   modelText,
+  visualModel,
   fmt,
   dt,
   esc,
@@ -301,7 +302,7 @@ export async function live() {
     }
     busy = true;
     try {
-      runs = await get("/api/runs");
+      runs = (await get("/api/runs")).filter((run) => visualModel(run.model));
       if (!runs.length) {
         status.textContent = "No public generations yet.";
         select.disabled = follow.disabled = true;
@@ -344,6 +345,7 @@ export async function live() {
           throw Error("journal");
         validate(data.events, data.step);
         if (changed) {
+          if (!visualModel(data.model)) throw Error("archived");
           model = await load(data.model, data.sha);
           clear();
           paused = false;

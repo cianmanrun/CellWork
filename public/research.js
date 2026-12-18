@@ -5,6 +5,8 @@ import { elapsed } from "./clock.js";
 import {
   $,
   modelText,
+  visualModel,
+  archivedStudy,
   all,
   q,
   path,
@@ -52,10 +54,10 @@ const empty = isStatic
   ? "There are no public generations to browse yet. The two colonies below run in your browser. You can start the experiment now."
   : "The first shared run hasn’t started. Try a local run while you wait.";
 export async function archive() {
-  const runs = await get("/api/runs");
+  const runs = (await get("/api/runs")).filter((g) => visualModel(g.model));
   const choices = (await manifest()).models
     .map((m) => m.id)
-    .filter((v) => /^cw[0-9]+$/.test(v))
+    .filter((v) => visualModel(v) && /^cw[0-9]+$/.test(v))
     .reverse();
   const options = (index) =>
     choices
@@ -76,9 +78,9 @@ export async function archive() {
       "Each generation starts with one cell. Generation numbers follow the experiment log, including earlier research runs. CW1 is the first model on Bitcoin.",
     ) +
       `<div class="row"><label for="filter">Shared records</label><select id="filter"><option>All runs</option><option>Active</option><option>Ended</option></select></div>
- <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW1 learned from cuts made to Lab 3, an earlier research model. Lab models are included for comparison only. Does it repair the same wounds differently? Check how many cells survive and how long each cut takes to close.</p>
- <div class="controls"><select id="sample" aria-label="Damage series"><option>A new cut</option><option>Cuts used in training</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
- <select id="left" aria-label="A">${options(choices.indexOf("cw3"))}</select><select id="right" aria-label="B">${options(choices.indexOf("cw5"))}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
+ <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>CW1 is the model inscribed on Bitcoin. Lab 1, Lab 2 and Lab 3 are earlier research models. Compare CW1 with its parent, Lab 3, or pick another pair. Both get the same cuts at the same steps.</p>
+ <div class="controls"><select id="sample" aria-label="Damage series"><option>Test cut · Step 55</option><option>Lab training cuts · Steps 48 and 52</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
+ <select id="left" aria-label="First model">${options(choices.indexOf("cw3"))}</select><select id="right" aria-label="Second model">${options(choices.indexOf("cw5"))}</select>${btn("compare", "Run comparison", "primary")}</div><p id="comparison-state" role="status"></p><div id="results" class="pair"></div></section>`,
   );
   function list() {
     const f = $("#filter").selectedIndex;
@@ -101,7 +103,20 @@ export async function archive() {
   $("#filter").onchange = list;
   list();
   mountAssay().catch(() => notice("Paired experiment unavailable"));
+  const compareControls = all("#compare-models select");
+  const resetComparison = () => {
+    $("#results").replaceChildren();
+    const same = $("#left").value === $("#right").value;
+    $("#compare").disabled = same;
+    set("comparison-state", same ? "Choose two different models." : "");
+  };
+  for (const control of compareControls) control.onchange = resetComparison;
   on("compare", async () => {
+    if ($("#left").value === $("#right").value) return resetComparison();
+    for (const control of [...compareControls, $("#compare")])
+      control.disabled = true;
+    $("#results").replaceChildren();
+    set("comparison-state", "Running both models from one cell…");
     try {
       const data = await manifest(),
         i = $("#sample").selectedIndex;
@@ -109,25 +124,63 @@ export async function archive() {
         end = 100;
       if (i > 1) {
         const g = await get("/api/runs/" + runs[i - 2].id);
-        await checked(g, await load(g.model, g.sha));
+        if (!visualModel(g.model)) throw Error("archived");
+        await checked(g, await load(g.model, g.sha), false, (step) =>
+          set(
+            "comparison-state",
+            "Checking generation " +
+              g.id +
+              " · " +
+              fmt(step) +
+              " / " +
+              fmt(g.step) +
+              " steps",
+          ),
+        );
         log = g.events;
         end = g.step;
       }
-      $("#results").innerHTML = "";
-      for (const side of ["left", "right"]) {
-        const m = await load($("#" + side).value),
-          r = await compute(m, log, end);
+      const pair = await Promise.all(
+        ["left", "right"].map(async (side) => {
+          const id = $("#" + side).value;
+          if (!visualModel(id)) throw Error("archived");
+          const m = await load(id);
+          return { side, m, r: await compute(m, log, end) };
+        }),
+      );
+      for (const { side, m, r } of pair) {
         $("#results").insertAdjacentHTML(
           "beforeend",
-          `<figure>${grid(side + "grid")}${cap(2, modelText(m.version), stepText(r.step))}<dl>${stat(living, r.live) + stat("Lowest count after a cut", r.hits.length ? r.min : "—") + stat("Healed / total cuts", r.recovered + " / " + r.hits.length) + stat("Steps to heal", r.hits.map((h) => (h.end > 0 ? h.end - h.step + steps : "—")).join(", ") || "—")}</dl></figure>`,
+          `<figure>${grid(side + "grid")}${cap(side === "left" ? 2 : 3, modelText(m.version), stepText(r.step))}<dl>${stat(living, fmt(r.live)) + stat("Lowest count after a cut", r.hits.length ? fmt(r.min) : "—") + stat("Healed / total cuts", r.recovered + " / " + r.hits.length) + stat("Steps to heal", r.hits.map((h) => (h.end > 0 ? h.end - h.step + steps : "—")).join(", ") || "—")}</dl></figure>`,
         );
         render($("#" + side + "grid"), r.s);
       }
+      set(
+        "comparison-state",
+        log.length
+          ? fmt(log.length) +
+              (log.length === 1 ? " cut" : " cuts") +
+              " · Results through step " +
+              fmt(end) +
+              ". Only cuts that hit living cells count toward recovery."
+          : "No recorded cuts. Both models grew without damage.",
+      );
     } catch {
-      notice("Comparison inputs unavailable.");
+      $("#results").replaceChildren();
+      set(
+        "comparison-state",
+        "Could not verify the comparison inputs. Try again.",
+      );
+    } finally {
+      for (const control of [...compareControls, $("#compare")])
+        control.disabled = false;
     }
   });
-  if (choices.includes(q.get("left")) && choices.includes(q.get("right"))) {
+  if (
+    q.get("left") !== q.get("right") &&
+    choices.includes(q.get("left")) &&
+    choices.includes(q.get("right"))
+  ) {
     $("#left").value = q.get("left");
     $("#right").value = q.get("right");
     $("#compare").click();
@@ -138,12 +191,14 @@ export async function replay(id) {
   let model, events, end, g, head;
   if (id) {
     g = await get("/api/runs/" + id + "?resume=1");
+    if (!visualModel(g.model)) return archivedStudy();
     model = await load(g.model, g.sha);
     head = await checked(g, model, true);
     events = g.events;
     end = g.step;
   } else {
     const [v, n, log] = JSON.parse(atob(location.hash.slice(1)));
+    if (!visualModel(v)) return archivedStudy();
     model = await load(v);
     end = n;
     events = log.map(([step, x, y, size], i) => ({
@@ -346,10 +401,10 @@ export async function methods() {
       text(
         "training",
         "Can the next model survive the same damage?",
-        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>Lab 1 learned its output layer from 4,000 generated examples. Lab 2 also used injured Lab 1 colonies from steps 48 and 52. Lab 3 trained all layers on energy transfer and activation, including two injured Lab 2 states. The separate test cut happens at step 55.</p><p>Lab 4 tested a separate shape target. CW1 builds on Lab 3 and learns how to move energy across the edges of damaged tissue. Eight historical cuts supplied training data. Three more were held back to test recovery.",
+        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>Lab 1 learned its output layer from 4,000 generated examples. Lab 2 also used injured Lab 1 colonies from steps 48 and 52. Lab 3 trained all layers on energy transfer and activation, including two injured Lab 2 states. The separate test cut happens at step 55.</p><p>CW1 builds on Lab 3 and learns how to move energy across the edges of damaged tissue. Eight historical cuts supplied training data. Three more were held back to test recovery.",
         link("/training", "Explore the CW1 training record") +
           " · " +
-          link("/generations", "Compare models"),
+          link("/generations#compare-models", "Compare models"),
       ),
   );
   let c = new Colony(await load()),

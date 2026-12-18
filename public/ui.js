@@ -333,6 +333,19 @@ export const timeline =
 export const stepText = (n) => "Step " + fmt(n) + "";
 // Bitcoin release numbers are public labels, independent of immutable
 // model keys, filenames, hashes and the Solana generation counter.
+// Keep the archived shape study verifiable without rendering it.
+export const visualModel = (id) => id !== "cw4";
+export function archivedStudy() {
+  main(
+    title(
+      "Archived research model",
+      "This model is available for verification only.",
+    ) +
+      link("/verify?model=cw4", "Verify archived weights") +
+      " · " +
+      link("/generations#compare-models", "Compare available models"),
+  );
+}
 const releases = new Map([["cw5", "CW1"]]);
 export const modelText = (id) =>
   releases.get(id) ||

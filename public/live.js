@@ -20,7 +20,7 @@ import { outcome, shortAddress } from "./attribution.js";
 import { explorer } from "./records.js";
 import { validate, W, H } from "./engine.js";
 
-const PAGE = 12;
+const ROWS = 4;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
 const clip = (n, max) => Math.max(0, Math.min(n, max));
 const label = (n) => "#" + String(n).padStart(3, "0");
@@ -160,6 +160,9 @@ export async function live() {
     select.disabled = follow.disabled = true;
     return;
   }
+  const pageCapacity = () =>
+    ROWS * getComputedStyle(grid).gridTemplateColumns.split(/\s+/).length;
+  let pageSize = pageCapacity();
   let runs = [],
     g,
     model,
@@ -207,7 +210,7 @@ export async function live() {
   function labels() {
     if (!g) return;
     const total = totalCount(),
-      pages = Math.max(1, Math.ceil(anchor / PAGE)),
+      pages = Math.max(1, Math.ceil(anchor / pageSize)),
       n = total - anchor;
     const newer = runs[0]?.id !== g.id && !manual;
     pending.hidden = !n && !newer;
@@ -253,11 +256,11 @@ export async function live() {
     labels();
     for (const w of workers) w.terminate();
     workers.clear();
-    const top = anchor - (page - 1) * PAGE;
+    const top = anchor - (page - 1) * pageSize;
     const token = ++revision;
     const groups = [];
     let offset = totalCount() - top,
-      left = PAGE;
+      left = pageSize;
     for (const info of feed()) {
       if (!left) break;
       if (offset >= info.count) {
@@ -438,7 +441,7 @@ export async function live() {
           page =
             clip(
               (Math.trunc(Number(q.get("page"))) || 1) - 1,
-              Math.max(0, Math.ceil(anchor / PAGE) - 1),
+              Math.max(0, Math.ceil(anchor / pageSize) - 1),
             ) + 1;
           q.delete("page");
         }
@@ -496,6 +499,18 @@ export async function live() {
       show();
       window.scrollTo(0, 0);
     };
+  const layout = new ResizeObserver(() => {
+    const next = pageCapacity();
+    if (next === pageSize) return;
+    // Keep the first visible record on screen across breakpoint changes.
+    page = Math.floor(((page - 1) * pageSize) / next) + 1;
+    pageSize = next;
+    if (g) show().catch(() => {
+      status.textContent = "Disconnected · Retrying automatically";
+      refresh = true;
+    });
+  });
+  layout.observe(grid);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) poll();
   });

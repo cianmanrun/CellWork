@@ -1,4 +1,7 @@
 import { $, get, notice, site, isStatic } from "./ui.js";
+const officialX = document.documentElement.hasAttribute("data-pages")
+  ? "https://x.com/cellworkonx"
+  : null;
 let previous;
 const icon = (name, title) => {
   const img = document.createElement("img");
@@ -58,7 +61,7 @@ export function identity() {
           data.x,
         )
           ? data.x
-          : null,
+          : officialX,
     };
     const fingerprint = JSON.stringify(data);
     if (previous === fingerprint) return;

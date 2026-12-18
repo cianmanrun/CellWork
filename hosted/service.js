@@ -114,7 +114,7 @@ export async function processRun({
     if (!Number.isSafeInteger(from) || from < 1 || from > 100000)
       return issue(400, "Invalid page anchor");
     const rows =
-      await db`select seq,stamp,data from cellwork.wall where generation=${id} and seq<=${from} and seq>${from - 12} order by seq desc`;
+      await db`select seq,stamp,data from cellwork.wall where generation=${id} and seq<=${from} and seq>${from - 16} order by seq desc`;
     return {
       data: Object.fromEntries(
         rows.map(({ seq, stamp, data }) => [seq, { stamp, data }]),

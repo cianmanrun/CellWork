@@ -122,7 +122,7 @@ const server = http.createServer(async (req, res) => {
             .prepare(
               "SELECT seq,stamp,data FROM wall WHERE generation=? AND seq<=? AND seq>?",
             )
-            .all(Number(wall[1]), anchor, anchor - 12);
+            .all(Number(wall[1]), anchor, anchor - 16);
           return reply(
             200,
             Object.fromEntries(

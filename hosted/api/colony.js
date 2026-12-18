@@ -31,7 +31,7 @@ export default async function handler(req, res) {
   if (route === "identity")
     return res.status(200).json({
       ca: process.env.PUBLIC_CA || null,
-      x: process.env.PUBLIC_X || null,
+      x: process.env.PUBLIC_X || "https://x.com/cellworkonx",
     });
   if (
     ![

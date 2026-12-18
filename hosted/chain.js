@@ -14,7 +14,11 @@ import { hash, digest, indices, validate } from "./runtime/engine.js";
 import { decode, pub, verifyPartial } from "./runtime/wire.js";
 import { randomUUID } from "node:crypto";
 const issue = (status, error) => ({ status, data: { error } });
-const denied = () => issue(409, "Sponsorship unavailable");
+// Preserve the original error string for older clients tracking pending receipts.
+const denied = (code = "SPONSOR_UNAVAILABLE") => ({
+  status: 409,
+  data: { error: "Sponsorship unavailable", code },
+});
 export function release() {
   const raw = process.env.CELLWORK_CHAIN;
   if (!raw) return null;
@@ -112,12 +116,9 @@ async function reserve(tx, g, r, p, client, now) {
  count(*) filter(where (actor=${p.actor} or client=${client}) and created>${now - 10000}) as recent,
  count(*) filter(where generation=${g.id} and seq=${p.seq} and created>${now - 100000}) as inflight
  from cellwork.sponsored`;
-  if (
-    Number(used.spend) + 10000 > limit ||
-    Number(used.recent) ||
-    Number(used.inflight)
-  )
-    return denied();
+  if (Number(used.spend) + 10000 > limit) return denied("BUDGET");
+  if (Number(used.recent)) return denied("COOLDOWN");
+  if (Number(used.inflight)) return denied("IN_FLIGHT");
   const binary = await checkProgram(g.config.program, rpc, "confirmed");
   if (binary.slot > g.config.origin) throw Error("Program upgraded");
   if (remoteEnabled()) {
@@ -229,17 +230,40 @@ export async function operate({
     }
   }
   if (write) {
+    // Only a new, unsigned review may refresh its preview. Neither the
+    // requested rectangle nor the generation/sequence is ever substituted.
+    if (g.stop !== null || !r.live) return denied("ENDED");
+    if (!g.synced) return denied("SYNCING");
+    if (selection.generation !== g.id || selection.seq !== g.count + 1)
+      return denied("SEQUENCE");
+    if (route === "quote" && selection.refresh === true)
+      selection = { ...selection, step: r.step };
     try {
       checkSelection(g, r, selection);
-      if (remoteEnabled() && !(await available(tx, g.id, now))) return denied();
-      if (route === "quote") {
+    } catch {
+      return denied("SELECTION");
+    }
+    if (remoteEnabled() && !(await available(tx, g.id, now)))
+      return denied("SPONSOR_UNAVAILABLE");
+    if (route === "quote") {
+      try {
         const data = await quote(g, selection);
-        if (data.fee !== 10000) return denied();
-        return { data };
+        if (data.fee !== 10000) return denied("FEE");
+        return {
+          data: {
+            ...data,
+            step: r.step,
+            preview: indices(selection).filter((i) => r.s[i]).length,
+          },
+        };
+      } catch {
+        return denied("QUOTE_RPC");
       }
+    }
+    try {
       return await reserve(tx, g, r, selection, client, now);
     } catch {
-      return denied();
+      return denied("VALIDATION");
     }
   }
   if (route === "health")

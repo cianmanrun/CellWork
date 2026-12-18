@@ -147,51 +147,74 @@ export async function wallet(g, p, feedback) {
     if (sponsor && sponsor === p.actor) throw Error("payer");
     const currentAccount = () =>
       w.accounts.find((a) => a.address === p.actor && a.chains.includes(chain));
-    phase = "quote";
-    feedback(
-      sponsor ? "Checking CellWork fee sponsorship…" : "Checking network fee…",
-      true,
-    );
-    const quote = await get("/api/quote", p);
-    if (hosted && quote.fee !== 10000) throw Error("fee");
-    if (!currentAccount()) throw Error("changed");
-    feedback("");
-    phase = "review";
-    const ok = await dialog({
-      title: "Review transaction",
-      network: g.network,
-      selected: w,
-      content:
-        (sponsor
-          ? '<p class="fee-note"><strong>You pay 0 SOL.</strong> CellWork pays the Solana network fee. Your signature authorizes one cut.</p>'
-          : "") +
-        "<dl>" +
-        stat("Account", esc(p.actor)) +
-        stat("Network", esc(networkLabel(g.network))) +
-        stat("Program", esc(g.config.program)) +
-        stat("Generation", g.id) +
-        stat("Region", p.x + ", " + p.y + " · " + p.size + " × " + p.size) +
-        stat("Live cells", p.preview) +
-        (sponsor
-          ? stat("CellWork pays", quote.fee / 1e9 + " SOL") +
-            stat("Fee payer", esc(sponsor))
-          : stat("Network fee", quote.fee + " lamports")) +
-        "</dl><p>" +
-        "The cell count can change before confirmation. " +
-        (sponsor
-          ? "Reject any request to spend your SOL."
-          : "Network fees may apply on failure.") +
-        "</p>",
-      action: sponsor ? "Sign cut · 0 SOL" : "Sign and submit",
-    });
-    if (ok < 0) return false;
-    phase = "quote";
-    if (!currentAccount()) throw Error("changed");
-    feedback("Rechecking the selected cells and network fee…", true);
-    const fresh = await get("/api/quote", p);
-    if (fresh.fee !== quote.fee) throw Error("fee");
-    const signer = currentAccount();
-    if (!signer) throw Error("changed");
+    let fresh, signer;
+    const sponsoredMainnet = sponsor && g.network === "mainnet-beta";
+    for (;;) {
+      phase = "quote";
+      feedback(
+        sponsor
+          ? "Wallet connected. Checking CellWork fee sponsorship…"
+          : "Checking network fee…",
+        true,
+      );
+      const started = Date.now();
+      const quote = await get(
+        "/api/quote",
+        sponsoredMainnet ? { ...p, refresh: true } : p,
+      );
+      if ((hosted || sponsoredMainnet) && quote.fee !== 10000)
+        throw Error("fee");
+      if (!currentAccount()) throw Error("changed");
+      if (sponsoredMainnet && Number.isSafeInteger(quote.step)) {
+        if (
+          quote.step < p.step ||
+          !Number.isSafeInteger(quote.preview) ||
+          quote.preview < 1 ||
+          quote.preview > p.size * p.size
+        )
+          throw Error("expired");
+        p.step = quote.step;
+        p.preview = quote.preview;
+      }
+      feedback("");
+      phase = "review";
+      const ok = await dialog({
+        title: "Review transaction",
+        network: g.network,
+        selected: w,
+        content:
+          (sponsor
+            ? '<p class="fee-note"><strong>You pay 0 SOL.</strong> CellWork pays the Solana network fee. Your signature authorizes one cut.</p>'
+            : "") +
+          "<dl>" +
+          stat("Account", esc(p.actor)) +
+          stat("Network", esc(networkLabel(g.network))) +
+          stat("Program", esc(g.config.program)) +
+          stat("Generation", g.id) +
+          stat("Region", p.x + ", " + p.y + " · " + p.size + " × " + p.size) +
+          stat("Live cells", p.preview) +
+          (sponsor
+            ? stat("CellWork pays", quote.fee / 1e9 + " SOL") +
+              stat("Fee payer", esc(sponsor))
+            : stat("Network fee", quote.fee + " lamports")) +
+          "</dl><p>" +
+          "The cell count can change before confirmation. " +
+          (sponsor
+            ? "Reject any request to spend your SOL."
+            : "Network fees may apply on failure.") +
+          "</p>",
+        action: sponsor ? "Sign cut · 0 SOL" : "Sign and submit",
+        expiresAt: started + 20000,
+      });
+      if (ok < 0) return false;
+      signer = currentAccount();
+      if (!signer) throw Error("changed");
+      // The user can refresh an old quote but must approve the updated
+      // review again. Never make a network request between approval and signing.
+      if (Date.now() >= started + 20000) continue;
+      fresh = quote;
+      break;
+    }
     p.blockhash = fresh.blockhash;
     if (!permitted(g, p)) throw Error("expired");
     const msg = message({
@@ -218,9 +241,10 @@ export async function wallet(g, p, feedback) {
       throw Error("payer");
     phase = "sign";
     feedback(
-      "Review the cut in " +
+      "Open " +
         w.name +
-        (sponsor ? ". CellWork pays the fee. You pay 0 SOL." : "."),
+        " to review the pending cut." +
+        (sponsor ? " CellWork pays the fee. You pay 0 SOL." : ""),
       true,
     );
     const [{ signedTransaction: raw }] = await bounded(
@@ -266,7 +290,7 @@ export async function wallet(g, p, feedback) {
     } catch (err) {
       if (sponsor && err.message === "Sponsorship unavailable") {
         localStorage.removeItem(key);
-        feedback("No fee sponsored. Refresh the selection and try again.");
+        feedback(sponsorMessage(err.code) + " Nothing was sent.");
         return false;
       }
       // If submission was interrupted, resolve the original request by its signature.
@@ -304,8 +328,7 @@ function walletFailure(phase, error, name) {
     return "Network fee changed or could not be verified. Review the cut again.";
   if (reason === "expired")
     return "Selection expired. Choose living cells again.";
-  if (reason === "Sponsorship unavailable")
-    return "Fee sponsorship is unavailable or the cut expired. Choose a new spot and retry.";
+  if (reason === "Sponsorship unavailable") return sponsorMessage(error.code);
   if (phase === "quote")
     return "Could not refresh the network fee. Check your connection and retry.";
   if (phase === "account")
@@ -324,6 +347,13 @@ function walletFailure(phase, error, name) {
   if (code === 4001 || /reject|declin|cancel|denied/i.test(reason))
     return name + " " + action + " declined.";
   if (code === -32002) return "Check the pending request in " + name + ".";
+  if (code === -32603)
+    return (
+      name +
+      " returned an internal error (-32603). Check that it is unlocked and has a Solana account."
+    );
+  if (code === -32601 || code === 4200)
+    return name + " does not support this request for the selected account.";
   if (code === 4100 || code === 4900)
     return name + " is disconnected or not authorized. Reconnect your wallet.";
   return (
@@ -334,4 +364,31 @@ function walletFailure(phase, error, name) {
     (Number.isSafeInteger(code) ? " (" + code + ")" : "") +
     "."
   );
+}
+
+function sponsorMessage(code) {
+  switch (code) {
+    case "ENDED":
+      return "This generation ended. Return to the experiment.";
+    case "SYNCING":
+      return "The colony is catching up. Retry when synchronized.";
+    case "SEQUENCE":
+      return "Another cut arrived first. Review the updated colony.";
+    case "SELECTION":
+      return "The selected cells changed or the cut expired. Select living cells again.";
+    case "COOLDOWN":
+      return "Wait ten seconds after the previous request before submitting another cut.";
+    case "IN_FLIGHT":
+      return "Another cut is waiting for confirmation. Check the live record before retrying.";
+    case "BUDGET":
+      return "CellWork’s fee budget is exhausted. Your wallet will not be charged.";
+    case "QUOTE_RPC":
+      return "The Solana fee check failed. Try the review again.";
+    case "FEE":
+      return "The network fee changed. CellWork stopped the request.";
+    case "VALIDATION":
+      return "The service could not validate this cut. Check the live record.";
+    default:
+      return "Fee sponsorship is unavailable. CellWork will not charge your wallet.";
+  }
 }

@@ -59,6 +59,7 @@ export function dialog({
   content = "",
   options,
   action,
+  expiresAt,
   selected,
 }) {
   return new Promise((resolve) => {
@@ -69,6 +70,13 @@ export function dialog({
     <button id="cancelTx" type="button" aria-label="Close dialog"><svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><path d="M4 4L14 14M4 14L14 4" stroke="currentColor" stroke-width="1.5"/></svg></button></div>
     <h2 id="wallet-title">${esc(title)}</h2>${content}`;
     const cancel = d.querySelector("#cancelTx");
+    // Resolve on the actual click, before a later dialog-close event can
+    // lose transient user activation needed by wallet popup windows.
+    const choose = (i) => {
+      d.close(String(i));
+      d.remove();
+      resolve(i);
+    };
     cancel.onclick = () => d.close();
     if (options) {
       const list = document.createElement("div");
@@ -83,7 +91,7 @@ export function dialog({
         mark.textContent = "Detected";
         mark.setAttribute("aria-hidden", "true");
         row.append(logo(w), name, mark);
-        row.onclick = () => d.close(String(i));
+        row.onclick = () => choose(i);
         list.append(row);
       }
       d.append(list);
@@ -93,16 +101,26 @@ export function dialog({
       );
     }
     if (selected) d.querySelector("h2").before(logo(selected));
+    let expiryTimer;
     if (action) {
       const b = document.createElement("button");
       b.type = "button";
       b.id = "choice0";
       b.className = "primary wallet-approve";
       b.textContent = action;
-      b.onclick = () => d.close("0");
+      if (expiresAt) {
+        expiryTimer = setTimeout(
+          () => {
+            b.textContent = "Refresh expired review";
+          },
+          Math.max(0, expiresAt - Date.now()),
+        );
+      }
+      b.onclick = () => choose(0);
       d.append(b);
     }
     d.onclose = () => {
+      clearTimeout(expiryTimer);
       d.remove();
       resolve(d.returnValue === "" ? -1 : Number(d.returnValue));
     };

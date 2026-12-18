@@ -42,7 +42,13 @@ with sync_playwright() as pw:
             expect(client.locator("main")).not_to_contain_text("Loading experiment",timeout=25000)
             if path.startswith("verify"):expect(client.locator("#read-witness")).to_be_visible(timeout=20000)
             if path.startswith("live"):expect(client.locator("#wall-status")).to_contain_text("Solana mainnet",timeout=25000)
-            if path.startswith("models"):expect(client.locator("#specimen-cw5")).to_be_visible(timeout=20000)
+            if path.startswith("models"):
+                expect(client.locator("#specimen-cw5")).to_be_visible(timeout=20000)
+                caption=client.locator(".model-row figcaption").first
+                expect(caption).to_contain_text("Live · Step",timeout=25000)
+                first=caption.inner_text()
+                expect(caption).not_to_have_text(first,timeout=16000)
+                assert "Active generation" not in client.inner_text(".model-row")
             if path.startswith("generations"):expect(client.locator("#records")).to_contain_text("Solana mainnet",timeout=25000)
             if path.startswith("training"):expect(client.locator("#epoch")).to_be_visible(timeout=25000)
             if path.startswith("methods"):expect(client.locator("#lab")).to_be_visible(timeout=25000)

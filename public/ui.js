@@ -143,7 +143,7 @@ export async function get(url, body) {
     r = await request();
   }
   const j = await r.json();
-  if (!r.ok) throw Error(j.error);
+  if (!r.ok) throw Object.assign(Error(j.error), { code: j.code });
   if (
     url === "/api/runs" &&
     Array.isArray(j) &&

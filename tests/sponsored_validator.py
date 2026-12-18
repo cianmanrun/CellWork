@@ -112,6 +112,16 @@ try:
           return address;
         }""", "solana:devnet" if devnet else "solana:local")
         assert rpc('getBalance',address)['value']==0
+        status=page.evaluate("""async actor=>{
+          const sample={actor,x:78,y:46,size:4,step:0,seq:1,generation:1,id:crypto.randomUUID()};
+          const check=async data=> (await fetch('/api/quote',{method:'POST',body:JSON.stringify(data)})).json();
+          const wrong=await check({...sample,refresh:true,seq:2});
+          const blank=await check({...sample,refresh:true,x:0,y:0});
+          const fresh=await check({...sample,refresh:true});
+          return [wrong.code,blank.code,fresh.step,fresh.preview,fresh.fee];
+        }""",address)
+        assert status[:2]==["SEQUENCE","SELECTION"] and status[2]>0 and status[3]>0 and status[4]==10000,status
+        print("Review refresh, empty selection and sequence conflict passed",flush=True)
         assert page.evaluate("async()=> (await fetch('/api/stroke',{method:'POST',body:'{}'})).status")==403
         box=page.locator('#grid').bounding_box()
         page.click('#grid',position=dict(x=box['width']*.59,y=box['height']*.50))

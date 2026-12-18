@@ -64,11 +64,12 @@ with sync_playwright() as pw:
         'standard:connect':{connect:async()=>{
           if(mode==='cancel') throw {code:4001};
           if(mode==='disconnected') throw {code:4900};
+          if(mode==='internal') throw {code:-32603};
           if(mode==='timeout') return new Promise(()=>{});
           return {accounts:[account]};
         }},
         'solana:signTransaction':{signTransaction:async({transaction:t})=>{
-          window.signed++;
+          window.signed++;window.gesture=navigator.userActivation.isActive;
           window.payerChecked=t[0]===2 && t[129]===2 && t[130]===1 &&
              encode(t.slice(133,165))===key(1) && encode(t.slice(165,197))===key(2);
           if(mode==='tamper')return [{signedTransaction:t.slice(1)}];
@@ -78,38 +79,50 @@ with sync_playwright() as pw:
       const delay=window.setTimeout;
       window.setTimeout=(f,t,...args)=>delay(f,t===60000?150:t,...args);
       dispatchEvent(new CustomEvent('wallet-standard:register-wallet',{detail:api=>api.register(provider)}));
-      window.fetch=async url=>{
+      window.fetch=async (url,opts)=>{
         if(url!=='/api/quote'){window.sent++;throw Error('no transport')}
+        window.quotes++;
+        if(!JSON.parse(opts.body).refresh) throw Error("missing refresh");
+        if(mode==='sequence')return Response.json({error:'Sponsorship unavailable',code:'SEQUENCE'},{status:409});
+        if(mode==='stale')return Response.json({error:'Sponsorship unavailable',code:'SELECTION'},{status:409});
         if(mode==='offline')throw TypeError('unavailable');
         if(mode==='denied')return Response.json({error:'Sponsorship unavailable'},{status:409});
         if(mode==='changed')provider.accounts=[];
-        return Response.json({fee:mode==='fee' && quotes++?20000:10000,blockhash:key(5)});
+        return Response.json({fee:mode==='fee'?20000:10000,blockhash:key(5),step:200,preview:32});
       };
       window.startTest=m=>{
         Object.assign(window,{mode:m,quotes:0,last:'',signed:0,sent:0,done:false,payerChecked:false});
         provider.accounts=[account];
-        wallet({network:'mainnet-beta',config,id:4},{x:10,y:10,seq:1,size:8,preview:64},v=>window.last=v)
+        wallet({network:'mainnet-beta',config,id:4},{x:10,y:10,seq:1,size:8,step:1,preview:64},v=>window.last=v)
           .finally(()=>window.done=true);
       }
     }""")
     for case,reason in [
         ("cancel","connection declined"),("disconnected","disconnected"),
-        ("timeout","connection timed out"),("changed","account changed"),
+        ("internal","internal error"),("timeout","connection timed out"),("changed","account changed"),
         ("offline","refresh the network fee"),("denied","sponsorship is unavailable"),
-        ("fee","fee changed"),("sign","signature declined"),("tamper","could not be verified")
+        ("stale","selected cells changed"),("sequence","Another cut arrived"),("fee","fee changed"),("sign","signature declined"),("tamper","could not be verified")
     ]:
         p.evaluate("m=>startTest(m)",case)
         p.locator("#choice0").click()
-        if case in ("fee","sign","tamper"):
+        if case in ("sign","tamper"):
             expect(p.locator(".wallet-approve")).to_be_visible()
             expect(p.locator(".fee-note")).to_contain_text("You pay 0 SOL")
             expect(p.locator("dialog")).to_contain_text("0.00001 SOL")
-            if case=="sign":p.screenshot(path=out/"wallet-fees.png")
+            expect(p.locator("dialog dd",has_text="32").last).to_have_text("32")
+            if case=="sign":
+                p.screenshot(path=out/"wallet-fees.png")
+                p.evaluate("()=>{const now=Date.now; Date.now=()=>now()+25000}")
+                p.locator(".wallet-approve").click()
+                p.wait_for_function("quotes===2")
+                assert p.evaluate("signed===0")
+                expect(p.locator(".wallet-approve")).to_be_visible()
             p.locator(".wallet-approve").click()
         p.wait_for_function("window.done")
         assert reason in p.evaluate("last"),(case,p.evaluate("last"))
         assert p.evaluate("sent===0 && !localStorage.getItem('cellwork-pending')")
-        assert p.evaluate("signed===1 && payerChecked" if case in ("sign","tamper") else "signed===0")
+        assert p.evaluate("quotes") == (0 if case in ("cancel","disconnected","timeout","internal") else 2 if case=="sign" else 1)
+        assert p.evaluate("signed===1 && gesture && payerChecked" if case in ("sign","tamper") else "signed===0")
         print(case,"PASS",flush=True)
     p.close()
     b.close()

@@ -176,7 +176,7 @@ export async function experiment(shared, id) {
       <p class="mission">${purpose}</p>
       <p>One orange pixel grows into a colony of cells that can heal itself. Erase a corner and watch the surviving cells try to grow it back.</p>
       <p>What if someone on the other side of the world erases another piece before it heals?</p>
-      <p class="challenge">How long can it survive?</p>${liveChain ? '<p class="chain-links">' + link("/verify?model=" + model.version, "Verify inscription") + " · " + link("https://explorer.solana.com/tx/" + encodeURIComponent(g.config.init), "Solana initialization") + "</p>" : ""}`;
+      <p class="challenge">How long can it survive?</p>${liveChain ? '<p class="chain-links">' + link("/verify?model=" + model.version, "Verify Bitcoin inscription") + " · " + link("https://explorer.solana.com/tx/" + encodeURIComponent(g.config.init), "Solana initialization") + "</p>" : ""}`;
   const playground = `<div class="playground" id="experiment" tabindex="-1">
       <div class="control-bar">
         <span id="badge">${badge}</span>

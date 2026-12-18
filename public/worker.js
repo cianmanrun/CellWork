@@ -7,12 +7,19 @@ onmessage = async ({ data: p }) => {
     const key =
       (p.scope || "") + model.version + "-" + skip + (p.fast ? "-live" : "");
     let entry = cache.get(key);
+    // Refresh recency so historical records cannot evict an active run.
+    if (entry) {
+      cache.delete(key);
+      cache.set(key, entry);
+    }
     if (
       !entry ||
+      (p.fast && !!p.snapshot) ||
       entry.run.c.step > step ||
       JSON.stringify(events.slice(0, entry.run.cursor)) !== entry.prefix ||
       events[entry.run.cursor]?.step < entry.run.c.step
     ) {
+      if (p.fast && !p.snapshot && step > 120) throw Error("checkpoint needed");
       entry = { run: new Run(model) };
       if (
         p.fast &&
@@ -29,6 +36,8 @@ onmessage = async ({ data: p }) => {
       if (cache.size >= 8) cache.delete(cache.keys().next().value);
       cache.set(key, entry);
     }
+    if (p.fast && !p.snapshot && step - entry.run.c.step > 120)
+      throw Error("checkpoint needed");
     const sample = (r) => ({
       ...r,
       s: r.s.slice(),

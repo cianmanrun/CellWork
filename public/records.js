@@ -370,7 +370,13 @@ function followModel(card, model, run, sha) {
       )
         throw Error("run");
       if (last) g.events = last.events.concat(g.events);
-      const state = await checked(g, model, true);
+      let state;
+      try {
+        state = await checked(g, model, true);
+      } catch (error) {
+        if (error.message === "checkpoint needed") last = null;
+        throw error;
+      }
       last = g;
       render(canvas, state.s);
       const status = g.stop !== null ? "Ended" : g.synced ? "Live" : "Syncing";

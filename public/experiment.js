@@ -937,20 +937,44 @@ export async function experiment(shared, id) {
   });
   let revision = 0,
     poll = 0;
+  let resumeNeeded = false;
+  function markStale() {
+    if (!shared || g.stop !== null || !connected) return;
+    connected = false;
+    flushFrames();
+    paint();
+  }
+  if (shared) {
+    window.addEventListener("offline", markStale);
+    window.addEventListener("online", () => {
+      if (!document.hidden && !busy && !sending && g.stop === null) refresh();
+    });
+    setInterval(() => {
+      if (!document.hidden && !sending && Date.now() - last > 8000) markStale();
+    }, 1500);
+  }
   async function refresh() {
     const token = ++poll;
     try {
-      const update = await get("/api/runs/" + g.id + "?from=" + events.length);
+      const resume = resumeNeeded || Date.now() - last > 30000;
+      const update = await get("/api/runs/" + g.id + (resume ? "?resume=1" : "?from=" + events.length));
       if (token !== poll) return;
-      update.events = events.concat(update.events);
+      if (update.id !== g.id || update.network !== g.network || update.sha !== g.sha ||
+          update.config?.state !== g.config?.state || update.step < g.step)
+        throw Error("Unexpected journal");
+      if (!resume) update.events = events.concat(update.events);
+      else if (JSON.stringify(update.events.slice(0,events.length)) !== JSON.stringify(events))
+        throw Error("Changed journal prefix");
       const next = await checked(update, model, true),
         changed = events.length !== update.events.length;
       if (token !== poll) return;
+      resumeNeeded = false;
       g = update;
       r = next;
       events = g.events;
       connected = g.synced;
-      if (connected) last = Date.now();
+      if (connected && (next.step > view.step || update.stop !== null || at !== null || !liveChain)) last = Date.now();
+      if (liveChain && Date.now() - last > 8000) connected = false;
       if (at === null) display(next, changed);
       if (changed) {
         list();
@@ -959,8 +983,9 @@ export async function experiment(shared, id) {
           feedback("The record changed. Select again.");
         }
       }
-    } catch {
+    } catch (error) {
       if (token === poll) {
+        if (error.message === "checkpoint needed") resumeNeeded = true;
         connected = false;
         flushFrames();
       }

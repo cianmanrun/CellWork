@@ -407,7 +407,9 @@ export async function checked(g, m, fast = false, progress = null) {
     true,
     fast,
     fast ? g.snapshot : null,
-    "",
+    // A shared model can drive many distinct journals. Archive reads must
+    // never replace the live run's cursor, even when the weights match.
+    fast ? JSON.stringify([g.network,g.id,g.config?.state,g.sha]) : "",
     progress,
   );
   if (

@@ -1,6 +1,6 @@
 # Official token dashboard
 
-Open `/token/` on Pages or `/token` on the local Node server. The page is read-only and requires no wallet. Local development reads the public market service. The hosted dashboard pins the original mint in `public/token-proof.js`. Changing the navigation CA alone does not move a historical ledger to another asset.
+Open `/token/` on Pages or `/token` on the local Node server. The page is read-only and requires no wallet. Local development reads the public market service through the same-origin Node route. This requires internet access. Only the four read-only token views are forwarded. The hosted dashboard pins the original mint in `public/token-proof.js`. Changing the navigation CA alone does not move a historical ledger to another asset.
 
 ## Sources and rounding
 

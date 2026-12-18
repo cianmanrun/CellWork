@@ -87,6 +87,20 @@ const server = http.createServer(async (req, res) => {
       rate.set(key, n);
       if (n > 600 || rate.size > 100000) return reply(429, { error: "rate" });
       if (req.method === "GET") {
+        if (path === "/api/token") {
+          const view = q.get("view");
+          if (q.size !== 1 || !["quote", "bars", "history", "ledger"].includes(view))
+            return reply(400, { error: "Unknown token view" });
+          try {
+            // This read-only route never forwards cookies, headers or user URLs.
+            const upstream = await fetch(
+              "https://cellwork-colony.vercel.app/api/token?view=" + view,
+              { redirect: "error", signal: AbortSignal.timeout(12000) },
+            );
+            if (upstream.ok) return reply(200, await upstream.json());
+          } catch {}
+          return reply(503, { error: "Token data unavailable" });
+        }
         if (path === "/api/health") {
           const ok = !current || current.g.stop !== null || current.available();
           return reply(ok ? 200 : 503, {

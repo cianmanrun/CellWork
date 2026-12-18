@@ -40,7 +40,7 @@ const set = (s, t) => {
 const money = (v) => (Number.isFinite(v) ? "$" + num(v) : "Unavailable");
 const service = hosted
   ? document.querySelector('meta[name="cellwork-service"]').content
-  : "https://cellwork-colony.vercel.app";
+  : "";
 async function fetchView(view) {
   const r = await fetch(service + "/api/token?view=" + view, {
     signal: AbortSignal.timeout(15000),

@@ -9,7 +9,7 @@ import {
 import current from "./runtime/cw3.json" with { type: "json" };
 import fs from "node:fs";
 import manifest from "./runtime/models.json" with { type: "json" };
-import { init } from "./schema.js";
+import { init, capture } from "./schema.js";
 import { activate, operate, lookup, release, finishRequest } from "./chain.js";
 import postgres from "postgres";
 import {
@@ -83,6 +83,17 @@ export async function processRun({
     throw e;
   });
   await ready;
+  if (route === "wall") {
+    if (!Number.isSafeInteger(from) || from < 1 || from > 100000)
+      return issue(400, "Invalid page anchor");
+    const rows =
+      await db`select seq,stamp,data from cellwork.wall where generation=${id} and seq<=${from} and seq>${from - 12} order by seq desc`;
+    return {
+      data: Object.fromEntries(
+        rows.map(({ seq, stamp, data }) => [seq, { stamp, data }]),
+      ),
+    };
+  }
   const plan = release();
   const next = plan && manifest.models.find((m) => m.id === plan.model);
   if (plan && !next) throw Error("Unknown release");
@@ -182,6 +193,13 @@ export async function processRun({
       const { id, generation, seq, x, y, size } = cut;
       const e = { id, generation, seq, x, y, size, step: r.step, removed };
       await tx`insert into cellwork.events values(${generation},${seq},${id},${JSON.stringify(e)})`;
+      await capture(
+        tx,
+        generation,
+        seq,
+        await digest(model, events, r.step, r.s),
+        r.s,
+      );
       previous = encode(r.s);
       events.push(e);
       r = a.advance(events, r.step);

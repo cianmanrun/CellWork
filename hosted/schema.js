@@ -1,3 +1,8 @@
+import { gzipSync } from "node:zlib";
+export async function capture(tx, generation, seq, stamp, bytes) {
+  const data = gzipSync(bytes, { level: 3 }).toString("base64");
+  await tx`insert into cellwork.wall values(${generation},${seq},${stamp},${data})`;
+}
 export async function init(sql, sha) {
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(923415,4)`;
@@ -10,6 +15,9 @@ export async function init(sql, sha) {
     await tx`create table if not exists cellwork.events (
    generation integer references cellwork.runs(id), seq integer, uid uuid unique,
    payload text not null, primary key(generation,seq))`;
+    await tx`create table if not exists cellwork.wall (
+      generation integer, seq integer, stamp text not null, data text not null,
+      primary key(generation,seq), foreign key(generation,seq) references cellwork.events(generation,seq))`;
     await tx`create table if not exists cellwork.limits (client text primary key, until_ms bigint not null)`;
     await tx`create table if not exists cellwork.sponsored (
       request text primary key, sig text unique not null, amount integer not null, actor text not null,

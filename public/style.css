@@ -1,3 +1,4 @@
+@import url("./live.css");
 @font-face {
   font-family: Geist;
   src: url("./fonts/geist.woff2") format("woff2");
@@ -1791,4 +1792,20 @@ dialog::backdrop {
 }
 .chain-evidence .controls {
   align-items: center;
+}
+
+/* All six destinations stay on the same row even on smaller phones. */
+@media(max-width:920px){
+  .wrap nav{gap:10px}
+  .wrap nav a{font-size:11px}
+  .wrap{gap:12px}
+}
+@media(max-width:720px){
+  .wrap nav{gap:4px;flex-wrap:nowrap}
+  .wrap nav a{font-size:clamp(9px,2.85vw,12px)}
+  .wrap .address code{font-size:10px;letter-spacing:0;white-space:nowrap}
+}
+@media(max-width:365px){
+  .wrap .address code{font-size:9px}
+  .wrap nav a{font-size:9px}
 }

@@ -5,6 +5,7 @@ import { archive, replay, verify, methods } from "./research.js";
 import { library } from "./records.js";
 const nav = [
   ["/", "Experiment"],
+  ["/live", "Live"],
   ["/generations", "Generations"],
   ["/methods", "Methods"],
   ["/verify", "Verify"],
@@ -30,6 +31,7 @@ main('<p class="loading" role="status">Loading experiment…</p>');
 async function route() {
   const id = Number(path.split("/")[2]);
   if (path === "/" || path === "/shared") return experiment(path === "/shared");
+  if (path === "/live") return (await import("./live.js")).live();
   if (path === "/models") return library();
   if (path === "/methods") return methods();
   if (path === "/verify") return verify();

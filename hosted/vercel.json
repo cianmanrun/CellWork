@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/wall/:id",
+      "destination": "/api/colony?route=wall&number=:id"
+    },
+    {
       "source": "/api/runs/:id",
       "destination": "/api/colony?route=run&number=:id"
     },

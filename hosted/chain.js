@@ -1,3 +1,4 @@
+import { capture } from "./schema.js";
 import { checkProgram } from "./program.js";
 import { verifyAnchor } from "./anchor.js";
 import { sync, quote, rpc } from "./rpc.js";
@@ -193,8 +194,10 @@ export async function operate({
         if (!r.live) break;
         event.removed = indices(event).filter((i) => r.s[i]).length;
         if (event.removed) previous = Buffer.from(r.s).toString("base64");
+        const stamp = await digest(model, events, r.step, r.s);
         events.push(event);
         await tx`insert into cellwork.events values (${g.id},${event.seq},${randomUUID()},${JSON.stringify(event)})`;
+        await capture(tx, g.id, event.seq, stamp, r.s);
       }
       r = a.advance(events, target);
       Object.assign(g, {

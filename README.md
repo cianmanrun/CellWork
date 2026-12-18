@@ -47,3 +47,13 @@ To start a **shared local sandbox**, stop the server, run `node tools/admin.js o
 `npm run train` deterministically regenerates the four reference models. Do this in a separate research checkout, never over a live archive. `node tools/benchmark.js` measures 1,000 steps with 50 cuts. The official brand files are supplied unchanged. No third-party weights are required.
 
 This experiment is independent of the authors of [Growing Neural Cellular Automata](https://distill.pub/2020/growing-ca/). See also this [separate demonstration](https://davidpreichert.github.io/neural-ca/demo.html). Neither is bundled or endorsed.
+
+### Live wall
+
+Open `/live` on the server or `/CellWork/live/` on Pages. New cuts appear first within a generation. Twelve observations fit on a page. Pausing, scrubbing or paging freezes the sequence anchor. New arrivals stay behind a notice until the viewer returns to the latest page. The feed checks the journal every 3.5 seconds while visible. It does not infer public activity between requests.
+
+Each window replays the 48 × 30 neighborhood of a cut, using the full model state for inference. Playback is deliberately slower than the experiment, runs once as a window enters view, and respects reduced motion. It stops at recovery, interruption, death, the current journal step or 32 steps after the cut. Full replay and Verify remain accessible. The wall does not assert an on-chain identity for guests.
+
+Both stores write compressed pre-cut state in the event transaction. `GET /api/wall/:generation?from=:sequence` returns at most 12 snapshots at or below the anchor. The viewer binds each snapshot to the model, earlier events, step and raw state before use. These are acceleration caches, not independent attestations. Verify runs from the original seed. To rebuild pre-wall checkpoints from a public full journal, run `node tools/wall-seeds.js path/to/run.json`; it checks the resulting head digest before writing. The bundled generation 2 cache contains the first 11 public cuts only and is matched to its original start time and model. Missing checkpoints can be reconstructed from the journal.
+
+Run `npm test` for the PostgreSQL-compatible overlap and integrity checks. With Playwright installed, `python tests/wall.py` exercises 15 sandbox cuts on a disposable SQLite server, including pagination, reconnection, and four viewport sizes.

@@ -25,6 +25,7 @@ for (const route of [
   "",
   "methods",
   "models",
+  "live",
   "generations",
   "verify",
   "privacy",

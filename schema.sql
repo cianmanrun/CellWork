@@ -1,4 +1,8 @@
 PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS wall(
+ generation INTEGER, seq INTEGER, stamp TEXT NOT NULL, data TEXT NOT NULL,
+ PRIMARY KEY(generation, seq), FOREIGN KEY(generation, seq) REFERENCES events(generation, seq)
+);
 CREATE TABLE IF NOT EXISTS identity(name TEXT PRIMARY KEY CHECK(name IN ('ca','x')),value TEXT NOT NULL);
 PRAGMA synchronous=FULL;
 CREATE TABLE IF NOT EXISTS resume_state (

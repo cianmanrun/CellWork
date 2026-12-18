@@ -18,7 +18,7 @@ export function site(url) {
       (dynamic[3] ? "&" + dynamic[3].slice(1) : "")
     );
   const route = url.replace(
-    /^\/(models|methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
+    /^\/(live|models|methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
     "/$1/",
   );
   return base + route;
@@ -204,12 +204,20 @@ export function render(
   diff = null,
   layer = -1,
   inspect = null,
+  crop = null,
 ) {
   const ctx = canvas.getContext("2d"),
     n = W * H,
     active = s.length >= n * 3;
-  ctx.clearRect(0, 0, 1600, 960);
-  for (let i = 0; i < n; i++) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  if (crop) ctx.translate(-crop.x * 10, -crop.y * 10);
+  for (
+    let i = crop ? crop.y * W + crop.x : 0;
+    i < (crop ? (crop.y + crop.height - 1) * W + crop.x + crop.width : n);
+    i++
+  ) {
+    if (crop && (i % W < crop.x || i % W >= crop.x + crop.width)) continue;
     const value = s[i];
     if (layer >= 0) {
       const magnitude = s[i + layer * n];
@@ -260,6 +268,7 @@ export function render(
     ctx.strokeRect(...box);
     ctx.setLineDash([]);
   }
+  ctx.restore();
 }
 export function chart(r, events, at) {
   const c = $("#chart"),

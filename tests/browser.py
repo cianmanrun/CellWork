@@ -182,7 +182,7 @@ def run(pw,kind):
         expect(mob.locator('#damage')).to_have_text('1')
         mob.tap('#activity button.seed')
         expect(mob.locator('#grid')).to_be_in_viewport()
-        mob.tap('nav a:nth-child(3)')
+        mob.tap('nav a[href*=methods]')
         expect(mob.locator('h1')).to_have_text('Methods')
         mob.evaluate("localStorage.setItem('language','zh')")
         for route in ['/','/models','/verify?proof=devnet','/methods','/verify','/generations','/shared','/privacy','/missing','/generations/1/replay?event=1&step='+str(data['step'])]:

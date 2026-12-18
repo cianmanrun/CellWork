@@ -19,6 +19,7 @@ export default async function handler(req, res) {
   if (
     ![
       "runs",
+      "wall",
       "run",
       "health",
       "stroke",
@@ -51,9 +52,9 @@ export default async function handler(req, res) {
       .update(String(ip))
       .digest("hex");
   }
-  const id = route === "run" ? Number(number) : cut?.generation;
+  const id = ["run", "wall"].includes(route) ? Number(number) : cut?.generation;
   if (
-    (route === "run" &&
+    (["run", "wall"].includes(route) &&
       (!Number.isSafeInteger(id) || id < 1 || id > 2147483647)) ||
     !/^\d{1,6}$/.test(from)
   )

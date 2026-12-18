@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
@@ -158,6 +159,9 @@ export class Ledger {
         if (!before.live) break;
         const removed = indices(e).filter((i) => before.s[i]).length;
         const record = { ...e, removed };
+        const stamp = sha(
+          JSON.stringify([g.sha, this.events, e.step, sha(before.s)]),
+        );
         this.events = this.events.concat(record);
         db.prepare("INSERT INTO events VALUES(?,?,?,?,?)").run(
           g.id,
@@ -165,6 +169,12 @@ export class Ledger {
           e.id,
           e.step,
           JSON.stringify(record),
+        );
+        db.prepare("INSERT INTO wall VALUES(?,?,?,?)").run(
+          g.id,
+          e.seq,
+          stamp,
+          gzipSync(before.s, { level: 3 }).toString("base64"),
         );
       }
       this.result = this.run.advance(this.events, step);
@@ -261,6 +271,7 @@ export class Ledger {
       live,
       recovered,
       damage: hits.length,
+      count: this.events.length,
       synced: this.available(),
       error: this.error,
       last: this.g.network === "sandbox" ? Date.now() : this.last,

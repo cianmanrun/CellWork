@@ -113,6 +113,23 @@ const server = http.createServer(async (req, res) => {
             200,
             records.map((r) => r.summary()),
           );
+        const wall = path.match(/^\/api\/wall\/([1-9]\d{0,8})$/);
+        if (wall) {
+          const anchor = Number(q.get("from"));
+          if (!Number.isSafeInteger(anchor) || anchor < 1 || anchor > 100000)
+            return reply(400, { error: "anchor" });
+          const rows = db
+            .prepare(
+              "SELECT seq,stamp,data FROM wall WHERE generation=? AND seq<=? AND seq>?",
+            )
+            .all(Number(wall[1]), anchor, anchor - 12);
+          return reply(
+            200,
+            Object.fromEntries(
+              rows.map(({ seq, stamp, data }) => [seq, { stamp, data }]),
+            ),
+          );
+        }
         const run = records.find((r) => path === "/api/runs/" + r.g.id);
         if (run)
           return reply(
@@ -181,7 +198,7 @@ const server = http.createServer(async (req, res) => {
     if (files.has(path))
       return reply(200, files.get(path), path.split(".").at(-1));
     const known =
-      /^\/(?:models|methods|verify|generations(?:\/[1-9]\d*(?:\/replay)?)?|replay|shared|privacy)?$/.test(
+      /^\/(?:live|models|methods|verify|generations(?:\/[1-9]\d*(?:\/replay)?)?|replay|shared|privacy)?$/.test(
         path,
       );
     reply(

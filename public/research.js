@@ -1,3 +1,4 @@
+import { countDifferences } from "./difference.js";
 import { readReveal } from "./bitcoin-proof.js";
 import { receiptProof } from "./evidence.js";
 import { elapsed } from "./clock.js";
@@ -163,17 +164,36 @@ export async function replay(id) {
     rev = 0;
   if (!Number.isSafeInteger(seq) || (seq && !events[seq - 1]))
     throw Error("gap");
-  const a = "All cuts",
+  const uncut = events.length === 0;
+  const a = uncut ? "Growth from one cell" : "All cuts",
     b = "Your comparison";
   main(
-    title(question, explanation) +
+    (uncut
+      ? title(
+          "Growth replay",
+          "No cuts were recorded in this snapshot. Scrub the timeline to see how the colony grew from its seed.",
+        )
+      : title(question, explanation)) +
       `<div class="row"><label>${id ? gen + " " + id : "Local trial"} · ${modelText(model.version)}</label><select id="which" aria-label="Stroke"><option value="0">Keep every cut</option>${events.map((e) => '<option value="' + e.seq + '">#' + e.seq + " · " + stepText(e.step) + " · (" + e.x + ", " + e.y + ")</option>").join("")}</select>${btn("copy", cp, "text")}</div>
  <div class="controls"><button class="mobile" id="switch">Switch view</button></div>
  <div id="pair" data-view="a" class="pair"><figure>${grid("a")}${cap(2, a, "A")}<output id="ra"></output></figure><figure>${grid("b")}${cap(3, b, "B")}<output id="rb"></output></figure></div>
  <div class="controls">${btn("play", "", "primary") + btn("prev", "−1") + btn("next", "+1")}<select id="speed" aria-label="Speed"><option>1×</option><option>2×</option><option>4×</option><option>16×</option></select>${btn("align", "Jump to cut") + btn("diff", "Difference map")}<output id="pos"></output></div>
- ${timeline}<p id="delta"></p><p>Both colonies start with the same pixel. Every later cut stays in the same place and happens at the same time. Turn on the difference map to see where B has more energy (orange) or less (white). Gray means only the signal or resting state changed.</p>
+ ${timeline}<p id="delta"></p><p>Both colonies start with the same pixel. Every later cut stays in the same place and happens at the same time. Turn on the difference map to see where B has more energy (orange) or less (white). Gray marks a change in another channel, such as excitation, rest, growth or stress.</p>
  ${link(id ? "/generations/" + id : "/?local", "Back to experiment")}`,
   );
+  if (uncut) {
+    for (const selector of [
+      "#which",
+      "#switch",
+      "#align",
+      "#diff",
+      "#pair figure:last-child",
+      "#delta + p",
+    ]) {
+      $(selector).hidden = true;
+    }
+    $("#pair").classList.add("growth-replay");
+  }
   const full = head || (await compute(model, events, end));
   $("#which").value = seq;
   $("#timeline").max = end;
@@ -186,13 +206,14 @@ export async function replay(id) {
     at = Math.max(0, Math.min(end, step));
     const n = ++rev;
     if (at > 1000) set("pos", "Replaying to step " + fmt(at) + "…");
+    const baseline = compute(model, events, at);
     const [l, r] = await Promise.all([
-      compute(model, events, at),
-      compute(model, events, at, seq),
+      baseline,
+      seq ? compute(model, events, at, seq) : baseline,
     ]);
     if (n !== rev) return;
     render($("#a"), l.s);
-    render($("#b"), r.s, null, diff ? l.s : null);
+    if (!uncut) render($("#b"), r.s, null, diff ? l.s : null);
     for (const [i, v] of [
       ["ra", l],
       ["rb", r],
@@ -208,28 +229,22 @@ export async function replay(id) {
       );
     set("pos", stepText(at));
     const difference = r.live - l.live;
+    if (uncut) $("#ra").hidden = true;
     set(
       "delta",
-      (seq ? "B skips cut #" + seq + ". " : "No omission. ") +
-        (difference
-          ? "B has " +
-            fmt(Math.abs(difference)) +
-            (difference > 0 ? " more" : " fewer") +
-            (Math.abs(difference) === 1 ? " living cell." : " living cells.")
-          : "Both colonies have the same number of living cells.") +
-        " Grid positions that differ · " +
-        r.s
-          .subarray(0, N)
-          .reduce(
-            (n, v, i) =>
-              n +
-              Number(
-                v !== l.s[i] ||
-                  r.s[N + i] !== l.s[N + i] ||
-                  r.s[2 * N + i] !== l.s[2 * N + i],
-              ),
-            0,
-          ),
+      uncut
+        ? fmt(l.live) + " living cells at step " + fmt(at) + "."
+        : (seq ? "B skips cut #" + seq + ". " : "No omission. ") +
+            (difference
+              ? "B has " +
+                fmt(Math.abs(difference)) +
+                (difference > 0 ? " more" : " fewer") +
+                (Math.abs(difference) === 1
+                  ? " living cell."
+                  : " living cells.")
+              : "Both colonies have the same number of living cells.") +
+            " Grid positions that differ · " +
+            (seq ? countDifferences(l.s, r.s, N) : 0),
     );
     $("#timeline").value = at;
     $("#align").disabled = !seq;

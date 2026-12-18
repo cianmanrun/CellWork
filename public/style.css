@@ -1930,3 +1930,7 @@ dialog::backdrop {
     font-size: 11px;
   }
 }
+
+#pair.growth-replay {
+  grid-template-columns: 1fr;
+}

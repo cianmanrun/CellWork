@@ -199,8 +199,10 @@ export async function live() {
             ? "Feed paused"
             : "Following",
       network,
-      "Slow replay",
+      ...(total ? ["Slow replay"] : []),
     ].join(" · ");
+    $("#wall-page").hidden = pages === 1;
+    $(".wall-bottom").hidden = total === 0;
     $("#wall-page").textContent = "Page " + page + " / " + pages;
     $("#wall-total").textContent =
       fmt(total) + " cut" + (total === 1 ? "" : "s") + " in generation " + g.id;
@@ -231,7 +233,7 @@ export async function live() {
     }
     if (!rows.length) {
       const older = runs.find((run) => run.id < g.id && run.count > 0);
-      grid.innerHTML = `<p class="wall-empty">No cuts recorded in this generation. ${link("/", "Visit the colony")}${older ? " · " + link("/live?run=" + older.id, "Replay generation " + older.id) : ""}</p>`;
+      grid.innerHTML = `<p class="wall-empty">No cuts recorded in this generation. ${g.stop === null && g.config?.sponsor ? "Choose a spot on the colony and sign one cut. CellWork pays the network fee. You pay 0 SOL. " : ""}${link("/", "Visit the colony")}${older ? " · " + link("/live?run=" + older.id, "Replay generation " + older.id) : ""}</p>`;
       return;
     }
     grid.querySelector(".wall-empty")?.remove();

@@ -239,7 +239,7 @@ export async function experiment(shared, id) {
         <div class="log"><div class="rail-title">Event log<small>Select a step to revisit it</small></div><div id="activity"></div></div>
       </div>
       ${shared ? "" : '<div id="events"></div>'}<div id="beforeAfter"  class="pair" hidden></div>
-      <p class="assay-link">${link("/generations#assay", "See how two different cuts change the outcome")}</p>
+
     </section>
     <section class="inspection">
       <div class="cell-intro">

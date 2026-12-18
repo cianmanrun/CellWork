@@ -164,7 +164,6 @@ body:has(.wallet-sheet[open]) {
     margin-bottom: 12px;
   }
   .wallet-options button {
-  justify-content: flex-start;
     padding: 10px;
   }
   .wallet-sheet dl > div {

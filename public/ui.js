@@ -1,3 +1,4 @@
+import { differsAt } from "./difference.js";
 import { hash, W, H } from "./engine.js";
 export const $ = (s) => document.querySelector(s),
   all = (s) => [...document.querySelectorAll(s)];
@@ -129,7 +130,8 @@ export async function get(url, body) {
     });
   // A transient gateway failure should not strand a reader on the pause
   // screen. Never repeat a POST or retry a failed integrity check.
-  const retryable = hosted && !body && url.startsWith("/api/runs");
+  const retryable =
+    hosted && !body && (url.startsWith("/api/runs") || url === "/api/identity");
   let r;
   try {
     r = await request();
@@ -263,14 +265,7 @@ export function render(
       }
       continue;
     }
-    if (
-      diff
-        ? value === diff[i] &&
-          (!active ||
-            (s[i + n] === diff[i + n] && s[i + 2 * n] === diff[i + 2 * n]))
-        : !value
-    )
-      continue;
+    if (diff ? !differsAt(s, diff, i, n) : !value) continue;
     const pulse = active ? s[i + n] : 0,
       rest = active ? s[i + 2 * n] : 0;
     const brightness = Math.min(

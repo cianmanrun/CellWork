@@ -36,7 +36,7 @@ import {
   dt,
 } from "./ui.js";
 import { Colony, indices, W, H, hash } from "./engine.js";
-import { wallet } from "./wallet.js";
+import { wallet, mountWallet } from "./wallet.js";
 export async function experiment(shared, id) {
   let runs = [],
     offline = false;
@@ -196,7 +196,7 @@ export async function experiment(shared, id) {
         <div class="lenses">${["Before", "Erased", "Now"].map((label, i) => `<figure><canvas width="260" height="260" id="lens${i}" aria-label="${label}"></canvas><figcaption>${label}</figcaption></figure>`).join("")}</div>
         <div class="diagnosis"><output id="regrowth"></output><div id="condition"></div><small id="population"></small><a id="wound-replay">Replay this cut</a></div>
       </div>
-      <div class="context"><span id="sync"></span><span id="receipt"></span>${!detail && !shared && !isStatic && (runs.length || q.has("local")) ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
+      <div class="context"><span id="sync"></span>${shared && !detail && g.config?.sponsor ? '<span class="wallet-session"><span id="wallet-account" hidden></span><button id="wallet-connect" class="text" type="button">Connect wallet</button></span>' : ""}<span id="receipt"></span>${!detail && !shared && !isStatic && (runs.length || q.has("local")) ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
    </div>`;
   main(`<article class="opening">
       <div class="intro">${stage}</div>
@@ -328,6 +328,7 @@ export async function experiment(shared, id) {
       if (s && !persist)
         feedback.timer = setTimeout(() => set("feedback", ""), 5000);
     };
+  const walletStatus = $("#wallet-connect") ? mountWallet(g, feedback) : null;
   let plotVisible = true;
   new IntersectionObserver(
     ([entry]) => {
@@ -444,6 +445,7 @@ export async function experiment(shared, id) {
       $("#erase").hidden = at !== null || !view.live || g?.stop != null;
       $("#clear").disabled = sending;
       $("#erase").disabled =
+        !!walletStatus?.(sending) ||
         !!(rect && !n) ||
         !connected ||
         at !== null ||

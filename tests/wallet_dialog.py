@@ -125,5 +125,38 @@ with sync_playwright() as pw:
         assert p.evaluate("signed===1 && gesture && payerChecked" if case in ("sign","tamper") else "signed===0")
         print(case,"PASS",flush=True)
     p.close()
+    p=b.new_page()
+    p.goto(origin+"/")
+    p.evaluate("""async()=>{
+      const {mountWallet}=await import("/wallet.js"), {encode}=await import('/wire.js');
+      document.body.insertAdjacentHTML("beforeend",'<button id="wallet-connect"></button><span id="wallet-account"></span>');
+      mountWallet({network:"mainnet-beta", config:{sponsor:"fixture"}},message=>window.statusNote=message);
+      window.opens=window.signs=window.posts=0;
+      const acct={address:encode(new Uint8Array(32).fill(42)),chains:["solana:mainnet"]};
+      const adapter={name:"Delayed wallet",chains:acct.chains,accounts:[acct],features:{
+        "standard:connect":{connect:async()=>{opens++;return {accounts:[acct]}}},
+        "standard:events":{on:(_,fn)=>{window.change=fn;return ()=>window.change=null}},
+        "solana:signTransaction":{signTransaction:async()=>{window.signs++;throw Error("unexpected signature")}}
+      }};
+      window.late=()=>dispatchEvent(new CustomEvent("wallet-standard:register-wallet",{detail:api=>window.removeAdapter=api.register(adapter)}));
+      const fetchRequest=window.fetch;
+      window.fetch=(url,opt)=>{if(opt?.method==="POST")posts++;return fetchRequest(url,opt)};
+    }""")
+    p.click("#wallet-connect")
+    expect(p.locator("dialog")).to_contain_text("No compatible wallet")
+    p.evaluate("late()")
+    expect(p.locator("dialog")).to_contain_text("Delayed wallet")
+    p.click("#choice0")
+    expect(p.locator("#wallet-account")).to_contain_text("Delayed wallet")
+    p.evaluate("change({accounts:[]})")
+    expect(p.locator("#wallet-connect")).to_have_text("Connect wallet")
+    p.click("#wallet-connect")
+    p.click("#choice0")
+    expect(p.locator("#wallet-connect")).to_have_text("Disconnect")
+    p.evaluate("removeAdapter()")
+    expect(p.locator("#wallet-account")).to_be_hidden()
+    assert p.evaluate("opens===2 && !signs && !posts")
+    print("late registration, connection only, account change and removal PASS")
+    p.close()
     b.close()
 server.shutdown()

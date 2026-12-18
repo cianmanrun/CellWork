@@ -4,10 +4,20 @@ import { valid } from "./engine.js";
 import { pub } from "./wire.js";
 import { message, verifySigned, verifyPartial } from "./wire.js";
 const wallets = new Set();
+const registry = new EventTarget();
+let active = null,
+  walletUI = null,
+  connecting = false;
 const api = {
   register(...items) {
     items.forEach((w) => wallets.add(w));
-    return () => items.forEach((w) => wallets.delete(w));
+    registry.dispatchEvent(new Event("change"));
+    return () =>
+      items.forEach((w) => {
+        wallets.delete(w);
+        registry.dispatchEvent(new Event("change"));
+        if (active?.w === w) forget("Wallet disconnected.");
+      });
   },
 };
 addEventListener("wallet-standard:register-wallet", (e) => {
@@ -15,7 +25,7 @@ addEventListener("wallet-standard:register-wallet", (e) => {
 });
 dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
 // Pin the published deployment separately from the API supplying the live run.
-export function permitted(g, p) {
+function verifiedDeployment(g) {
   if (!hosted) return true;
   return (
     window.self === window.top &&
@@ -30,12 +40,18 @@ export function permitted(g, p) {
     g.config.sponsor === "8VYRE5Rq5PmErgVtu8QPNmovADJchCv6pRrYnK9BQ1Yx" &&
     g.config.origin === 482866784 &&
     g.config.init ===
-      "53GC2iJrgkcgXTqY49vPRaPVtPSBHBxAcEHfJyLyg6BZwMniYuAiywLymphHNtTXcBn7gLshgXYmdXQ2DXDvQP9s" &&
-    valid(p) &&
-    p.generation === g.id &&
-    p.seq === g.count + 1 &&
-    g.synced &&
-    g.stop === null
+      "53GC2iJrgkcgXTqY49vPRaPVtPSBHBxAcEHfJyLyg6BZwMniYuAiywLymphHNtTXcBn7gLshgXYmdXQ2DXDvQP9s"
+  );
+}
+export function permitted(g, p) {
+  return (
+    !hosted ||
+    (verifiedDeployment(g) &&
+      valid(p) &&
+      p.generation === g.id &&
+      p.seq === g.count + 1 &&
+      g.synced &&
+      g.stop === null)
   );
 }
 let securityStop = false;
@@ -97,19 +113,8 @@ export async function receipt(feedback) {
   );
   return false;
 }
-export async function wallet(g, p, feedback) {
-  if (localStorage.getItem(key)) return receipt(feedback);
-  if (securityStop || !permitted(g, p)) {
-    feedback(
-      securityStop
-        ? "Wallet security warning. Connection stopped."
-        : "Could not verify this deployment or selection. No wallet request made.",
-    );
-    return false;
-  }
-  const chain =
-    "solana:" + (g.network === "mainnet-beta" ? "mainnet" : g.network);
-  const options = [...wallets].filter((w) => {
+function compatible(chain) {
+  return [...wallets].filter((w) => {
     try {
       return (
         typeof w?.name === "string" &&
@@ -125,13 +130,91 @@ export async function wallet(g, p, feedback) {
       return false;
     }
   });
-  const sponsor = g.config?.sponsor;
-  const i = await picker(options, g.network, Boolean(sponsor));
-  if (i < 0) return false;
-  const w = options[i];
-  let phase = "connect";
-  feedback("Connecting to " + w.name + "…", true);
+}
+
+function matchAccount(w, chain, address) {
   try {
+    return w.accounts?.find(
+      (a) =>
+        a.address === address &&
+        a.chains?.includes(chain) &&
+        (!a.features || a.features.includes("solana:signTransaction")),
+    );
+  } catch {
+    return null;
+  }
+}
+function forget(reason) {
+  const old = active;
+  active = null;
+  try {
+    old?.off?.();
+  } catch {}
+  walletUI?.render();
+  if (reason) walletUI?.feedback(reason);
+}
+function rememberAccount(session) {
+  forget();
+  active = session;
+  const { w, chain, address } = session;
+  const check = (change) => {
+    if (active !== session || !change.accounts) return;
+    if (
+      !change.accounts.some(
+        (a) => a.address === address && a.chains?.includes(chain),
+      )
+    ) {
+      forget(
+        change.accounts.length
+          ? "Wallet account changed. Connect the new account to continue."
+          : "Wallet disconnected.",
+      );
+    }
+  };
+  try {
+    session.off = w.features["standard:events"]?.on("change", check);
+  } catch {}
+  walletUI?.render();
+}
+async function connectAccount(g, feedback) {
+  if (connecting) return null;
+  if (securityStop || !verifiedDeployment(g)) {
+    feedback(
+      securityStop
+        ? "Wallet security warning. Connection stopped."
+        : "Could not verify the deployment. Connection stopped.",
+      true,
+    );
+    return null;
+  }
+  connecting = true;
+  walletUI?.render();
+  let w,
+    phase = "connect";
+  try {
+    const chain =
+      "solana:" + (g.network === "mainnet-beta" ? "mainnet" : g.network);
+    const options = compatible(chain);
+    const i = await picker(
+      options,
+      g.network,
+      Boolean(g.config?.sponsor),
+      (refresh) => {
+        const changed = () => {
+          options.splice(0, options.length, ...compatible(chain));
+          refresh();
+        };
+        registry.addEventListener("change", changed);
+        return () => registry.removeEventListener("change", changed);
+      },
+    );
+    if (i < 0) return null;
+    w = options[i];
+    if (!w || !wallets.has(w)) throw Error("changed");
+    feedback(
+      "Open " + w.name + " to approve the connection. No signature needed.",
+      true,
+    );
     const { accounts } = await bounded(
       w.features["standard:connect"].connect(),
     );
@@ -142,11 +225,113 @@ export async function wallet(g, p, feedback) {
         (!a.features || a.features.includes("solana:signTransaction")),
     );
     if (!account) throw Error("network");
-    pub(account.address);
-    p.actor = account.address;
+    const address = account.address;
+    pub(address);
+    if (!wallets.has(w) || !matchAccount(w, chain, address))
+      throw Error("changed");
+    const session = { w, chain, address };
+    if (walletUI) rememberAccount(session);
+    return session;
+  } catch (e) {
+    if (riskError(e)) {
+      securityStop = true;
+      feedback(
+        (w?.name || "Wallet") +
+          " blocked this request for security. Nothing was submitted.",
+        true,
+      );
+    } else {
+      feedback(
+        walletFailure(phase, e, w?.name || "Wallet") + " Nothing was sent.",
+        true,
+      );
+    }
+    return null;
+  } finally {
+    connecting = false;
+    walletUI?.render();
+  }
+}
+
+// An explicit connection never obtains a quote, requests a signature, or
+// submits a transaction. Retain consent only within the current page.
+export function mountWallet(g, feedback) {
+  const button = document.querySelector("#wallet-connect");
+  const identity = document.querySelector("#wallet-account");
+  let reviewing = false;
+  const render = () => {
+    button.disabled = connecting || reviewing;
+    button.textContent = connecting
+      ? "Connecting…"
+      : active
+        ? "Disconnect"
+        : "Connect wallet";
+    identity.textContent = active
+      ? active.w.name +
+        " · " +
+        active.address.slice(0, 4) +
+        "…" +
+        active.address.slice(-4)
+      : "";
+    identity.title = active?.address || "";
+    identity.hidden = !active;
+  };
+  walletUI = { render, feedback };
+  button.onclick = async () => {
+    if (connecting) return;
+    if (active) {
+      const { w } = active;
+      forget("Disconnected from CellWork.");
+      try {
+        const disconnect = w.features["standard:disconnect"];
+        if (disconnect?.disconnect) await bounded(disconnect.disconnect());
+      } catch {
+        feedback(
+          "Disconnected locally. Manage site permissions in your wallet.",
+        );
+      }
+      return;
+    }
+    const session = await connectAccount(g, feedback);
+    if (session)
+      feedback("Connected. Choose a spot to review a cut. You pay 0 SOL.");
+  };
+  render();
+  return (sending) => {
+    reviewing = sending;
+    button.disabled = connecting || sending;
+    if (active && !matchAccount(active.w, active.chain, active.address))
+      forget("Wallet disconnected or changed. Reconnect to review a cut.");
+    return connecting;
+  };
+}
+
+export async function wallet(g, p, feedback) {
+  if (localStorage.getItem(key)) return receipt(feedback);
+  if (securityStop || !permitted(g, p)) {
+    feedback(
+      securityStop
+        ? "Wallet security warning. Connection stopped."
+        : "Could not verify this deployment or selection. No wallet request made.",
+    );
+    return false;
+  }
+  const chain =
+    "solana:" + (g.network === "mainnet-beta" ? "mainnet" : g.network);
+  const connection =
+    walletUI && active?.chain === chain
+      ? active
+      : await connectAccount(g, feedback);
+  if (!connection) return false;
+  const { w, address } = connection;
+  const sponsor = g.config?.sponsor;
+  let phase = "account";
+  try {
+    p.actor = address;
     if (sponsor && sponsor === p.actor) throw Error("payer");
     const currentAccount = () =>
-      w.accounts.find((a) => a.address === p.actor && a.chains.includes(chain));
+      (!walletUI || connection === active) && matchAccount(w, chain, address);
+    if (!currentAccount()) throw Error("changed");
     let fresh, signer;
     const sponsoredMainnet = sponsor && g.network === "mainnet-beta";
     for (;;) {
@@ -304,7 +489,7 @@ export async function wallet(g, p, feedback) {
       );
       return false;
     }
-    if ((phase === "connect" || phase === "sign") && riskError(e)) {
+    if (phase === "sign" && riskError(e)) {
       securityStop = true;
       feedback(
         w.name + " blocked this request for security. Nothing was submitted.",
@@ -312,7 +497,12 @@ export async function wallet(g, p, feedback) {
       );
       return false;
     }
-    feedback(walletFailure(phase, e, w.name) + " Nothing was sent.");
+    if (
+      active === connection &&
+      (e?.message === "changed" || [4100, 4900].includes(Number(e?.code)))
+    )
+      forget();
+    feedback(walletFailure(phase, e, w.name) + " Nothing was sent.", true);
     return false;
   }
 }
@@ -350,7 +540,9 @@ function walletFailure(phase, error, name) {
   if (code === -32603)
     return (
       name +
-      " returned an internal error (-32603). Check that it is unlocked and has a Solana account."
+      " returned an internal error (-32603) during " +
+      action +
+      ". Check that it is unlocked and has a Solana account."
     );
   if (code === -32601 || code === 4200)
     return name + " does not support this request for the selected account.";

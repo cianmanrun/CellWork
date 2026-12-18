@@ -100,9 +100,11 @@ try:
           const {encode}=await import('/wire.js'),pair=await crypto.subtle.generateKey('Ed25519',true,['sign','verify']);
           const address=encode(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey)));
           const acct={address,chains:[chain]};
+          window.connectionCount=0;window.signCount=0;
           const wallet={name:'Loopback actor',accounts:[acct],chains:acct.chains,features:{
-            'standard:connect':{connect:async()=>({accounts:[acct]})},
+            'standard:connect':{connect:async()=>{connectionCount++;return {accounts:[acct]}}},
             'solana:signTransaction':{signTransaction:async({transaction})=>{
+              signCount++;
               if(transaction[0]!==2||transaction[129]!==2||transaction[130]!==1)throw Error('invalid header');
               transaction.set(new Uint8Array(await crypto.subtle.sign('Ed25519',pair.privateKey,transaction.slice(129))),65);
               return [{signedTransaction:transaction}]
@@ -125,14 +127,20 @@ try:
         assert page.evaluate("async()=> (await fetch('/api/stroke',{method:'POST',body:'{}'})).status")==403
         box=page.locator('#grid').bounding_box()
         page.click('#grid',position=dict(x=box['width']*.59,y=box['height']*.50))
-        page.click('#erase')
+        requests_seen=[]
+        page.on('request',lambda r:requests_seen.append(r.url) if r.method=='POST' else None)
+        page.click('#wallet-connect')
         page.click('#choice0')
+        expect(page.locator('#wallet-account')).to_contain_text(address[:4])
+        assert not requests_seen and page.evaluate('connectionCount===1 && signCount===0')
+        page.click('#erase')
         expect(page.locator('dialog')).to_contain_text('0 SOL')
         expect(page.locator('dialog')).to_contain_text(sponsor)
         Path('test-results').mkdir(exist_ok=True)
         page.screenshot(path='test-results/fee-review.png')
         with page.expect_request('**/api/send') as sent:
             page.click('#choice0')
+        assert page.evaluate('connectionCount===1 && signCount===1')
         cut=sent.value.post_data_json
         prior=page.evaluate("async p=>(await fetch('/api/send',{method:'POST',body:JSON.stringify(p)})).json()",cut)
         assert prior.get("reconciled"),prior

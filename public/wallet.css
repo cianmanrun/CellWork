@@ -202,3 +202,21 @@ body:has(.wallet-sheet[open]) {
   display: block;
   font-weight: 550;
 }
+
+.context .wallet-session {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font: 12px/1.5 var(--mono);
+}
+#wallet-connect {
+  color: var(--accent);
+  font: inherit;
+  padding: 3px 0;
+}
+#wallet-account {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}

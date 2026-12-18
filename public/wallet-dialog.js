@@ -61,6 +61,7 @@ export function dialog({
   action,
   expiresAt,
   selected,
+  watch,
 }) {
   return new Promise((resolve) => {
     const d = document.createElement("dialog");
@@ -72,7 +73,9 @@ export function dialog({
     const cancel = d.querySelector("#cancelTx");
     // Resolve on the actual click, before a later dialog-close event can
     // lose transient user activation needed by wallet popup windows.
+    let unwatch;
     const choose = (i) => {
+      unwatch?.();
       d.close(String(i));
       d.remove();
       resolve(i);
@@ -81,19 +84,30 @@ export function dialog({
     if (options) {
       const list = document.createElement("div");
       list.className = "wallet-options";
-      for (const [i, w] of options.entries()) {
-        const row = document.createElement("button");
-        row.type = "button";
-        row.id = "choice" + i;
-        const name = document.createElement("span");
-        name.textContent = w.name;
-        const mark = document.createElement("small");
-        mark.textContent = "Detected";
-        mark.setAttribute("aria-hidden", "true");
-        row.append(logo(w), name, mark);
-        row.onclick = () => choose(i);
-        list.append(row);
-      }
+      const refresh = () => {
+        d.querySelector("h2").textContent = options.length
+          ? "Connect a wallet"
+          : "No compatible wallet detected";
+        d.querySelector(".wallet-help").textContent = options.length
+          ? "Connecting shares your public address only. Each cut requires a separate review and signature."
+          : "Open this page in a Solana wallet browser or unlock your extension. Compatible wallets appear here automatically.";
+        list.replaceChildren();
+        for (const [i, w] of options.entries()) {
+          const row = document.createElement("button");
+          row.type = "button";
+          row.id = "choice" + i;
+          const name = document.createElement("span");
+          name.textContent = w.name;
+          const mark = document.createElement("small");
+          mark.textContent = "Detected";
+          mark.setAttribute("aria-hidden", "true");
+          row.append(logo(w), name, mark);
+          row.onclick = () => choose(i);
+          list.append(row);
+        }
+      };
+      refresh();
+      unwatch = watch?.(refresh);
       d.append(list);
       d.insertAdjacentHTML(
         "beforeend",
@@ -120,6 +134,7 @@ export function dialog({
       d.append(b);
     }
     d.onclose = () => {
+      unwatch?.();
       clearTimeout(expiryTimer);
       d.remove();
       resolve(d.returnValue === "" ? -1 : Number(d.returnValue));
@@ -142,19 +157,16 @@ export function dialog({
   });
 }
 
-export function picker(options, network, sponsored = false) {
+export function picker(options, network, sponsored = false, watch) {
   return dialog({
-    title: options.length
-      ? "Connect a wallet"
-      : "No compatible wallet detected",
+    title: "Connect a wallet",
     network,
     options,
-    content: options.length
-      ? (sponsored
-          ? '<p class="fee-note"><strong>You pay 0 SOL.</strong> CellWork pays the Solana network fee.</p>'
-          : "") +
-        "<p>Connecting shares your public address. Review the cut before signing.</p>"
-      : "<p>This browser hasn’t detected a Solana wallet that supports transaction signing. You can still watch the colony and verify its history.</p>",
+    watch,
+    content:
+      (sponsored
+        ? '<p class="fee-note"><strong>You pay 0 SOL.</strong> CellWork pays the Solana network fee.</p>'
+        : "") + '<p class="wallet-help"></p>',
   });
 }
 export const riskError = (e) =>

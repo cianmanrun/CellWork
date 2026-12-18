@@ -72,7 +72,13 @@ export function identity() {
     const addr = document.createElement(data.ca ? "button" : "code");
     addr.textContent = data.ca || (data.error ? "Unavailable" : "TBA");
     if (data.ca) {
+      const prefix = document.createElement("span");
+      const suffix = document.createElement("span");
+      prefix.textContent = data.ca.slice(0, -8);
+      suffix.textContent = data.ca.slice(-8);
+      addr.replaceChildren(prefix, suffix);
       addr.title = "Copy contract address · " + data.ca;
+      addr.setAttribute("aria-label", addr.title);
       addr.onclick = async () => {
         try {
           await navigator.clipboard.writeText(data.ca);

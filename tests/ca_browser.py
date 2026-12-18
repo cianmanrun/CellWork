@@ -33,6 +33,20 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as pw:
         data={'ca':ca,'revision':1}
         p.wait_for_function("a=>document.querySelector('.address button')?.textContent === a",arg=ca,timeout=2200)
         print('Publish',width,round(1000*(time.perf_counter()-start)),'ms',flush=True)
+        for w in (320, 350, 390, 768, 861, 921, 981, 1051, 1440):
+            p.set_viewport_size({"width":w, "height":860})
+            assert p.locator(".address button span:last-child").inner_text()==ca[-8:]
+            assert p.evaluate("""() => {
+                const b=document.querySelector('.address button');
+                const [head,tail]=b.children;
+                const nav=document.querySelectorAll('header nav a');
+                return b.scrollWidth<=b.clientWidth+1 && head.clientWidth>=30 &&
+                  tail.getBoundingClientRect().right<=b.getBoundingClientRect().right+1 &&
+                  nav[0].offsetTop===nav[nav.length-1].offsetTop &&
+                  b.offsetTop<document.querySelector('.socials').getBoundingClientRect().bottom &&
+                  Math.abs(b.getBoundingClientRect().y-document.querySelector('.socials').getBoundingClientRect().y)<10;
+            }"""), w
+        p.set_viewport_size({"width":width, "height":860})
         p.click('.address button')
         assert p.evaluate("navigator.clipboard.readText()")==ca
         assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')

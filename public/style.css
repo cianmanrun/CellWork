@@ -1951,3 +1951,5 @@ dialog::backdrop {
 #afterlife summary {cursor:pointer}
 #afterlife p {overflow-wrap:anywhere}
 @media(max-width:500px){.death-player output,.death-player button{font-size:10px}}
+
+#events .run-tag, #wall-grid .run-tag {color:#f7931a;white-space:nowrap}

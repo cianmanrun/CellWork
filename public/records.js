@@ -56,7 +56,63 @@ export function explorer(e, network) {
     "Transaction",
   );
 }
-export function mountRecords(url) {
+export function mountRecords(url, runs = []) {
+  const older = new Map();
+  let remaining = runs
+    .slice(1)
+    .filter(
+      (row) =>
+        row.network === "mainnet-beta" && row.stop !== null && row.count > 0,
+    );
+  let loading = false;
+  const replay = (e) =>
+    e.run
+      ? "/generations/" +
+        e.run.id +
+        "/replay?step=" +
+        e.step +
+        "&event=" +
+        e.seq
+      : url(e, e.step);
+  async function history() {
+    if (loading || !remaining.length) return;
+    loading = true;
+    try {
+      while (remaining.length) {
+        const info = remaining[0];
+        const gen = await get("/api/runs/" + info.id + "?resume=1");
+        if (
+          gen.id !== info.id ||
+          gen.stop !== info.stop ||
+          gen.count !== info.count ||
+          gen.sha !== info.sha ||
+          gen.network !== "mainnet-beta"
+        )
+          throw Error("journal changed");
+        const state = await checked(
+          gen,
+          await load(info.model, info.sha),
+          true,
+        );
+        const hits = new Map(state.hits.map((h) => [h.seq, h]));
+        delete gen.snapshot;
+        delete gen.before;
+        older.set(
+          gen.id,
+          gen.events.map((e) => ({ ...e, run: gen, hit: hits.get(e.seq) })),
+        );
+        remaining.shift();
+        draw();
+        if (remaining.length)
+          await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    } catch {
+      setTimeout(history, 12000);
+    } finally {
+      loading = false;
+      draw();
+    }
+  }
   let page = 0,
     stamp = "",
     g,
@@ -77,6 +133,7 @@ export function mountRecords(url) {
       stamp = key;
       credits();
       draw();
+      history();
     }
   };
   function credits() {
@@ -103,7 +160,9 @@ export function mountRecords(url) {
     const ranked = mode === "rank";
     const records = ["sandbox", "community"].includes(g.network)
       ? g.events.map(({ actor, tx, ...e }) => e)
-      : g.events;
+      : ranked
+        ? g.events
+        : g.events.concat(...older.values());
     const score = ranked ? ranks(records, hits, g) : [];
     let rows = ranked
       ? score.filter((a) => a.address.toLowerCase().includes(q))
@@ -114,7 +173,8 @@ export function mountRecords(url) {
             e.actor?.toLowerCase().includes(q) ||
             e.tx?.toLowerCase().includes(q),
         );
-    const duration = (e) => Math.max(0, (hits.get(e.seq)?.end ?? 0) - e.step);
+    const hitFor = (e) => (e.run ? e.hit : hits.get(e.seq));
+    const duration = (e) => Math.max(0, (hitFor(e)?.end ?? 0) - e.step);
     if (!ranked) {
       if (mode === "mine")
         rows = rows.filter((e) => mine.has(e.id) || mine.has(e.tx));
@@ -125,7 +185,9 @@ export function mountRecords(url) {
             ? duration(b) - duration(a)
             : mode === "damage"
               ? b.removed - a.removed
-              : 0) || b.seq - a.seq,
+              : 0) ||
+          (b.run?.id ?? g.id) - (a.run?.id ?? g.id) ||
+          b.seq - a.seq,
       );
     }
     const count = rows.length;
@@ -143,7 +205,7 @@ export function mountRecords(url) {
         ]
       : [
           "Cut",
-          "Time · UTC",
+          g.network === "mainnet-beta" ? "Solana slot" : "Time · UTC",
           "Participant",
           "Region · px",
           "Erased",
@@ -155,16 +217,34 @@ export function mountRecords(url) {
       labels.map((s) => "<span>" + s + "</span>").join("") +
       "</div>";
     const notes = ranked
-      ? "Participant wallets only. CellWork research cuts are excluded."
+      ? generationLabel(g) +
+        " participant wallets only. CellWork research cuts are excluded."
       : mode === "mine"
         ? "Cuts submitted on this device. Clearing browser storage clears this filter."
-        : generationLabel(g) +
-          " · " +
-          modelText(g.model) +
-          " · " +
-          networkLabel(g.network);
-    const research = records.filter(e=>e.actor && e.actor===g.config?.researchActor).length;
-    $("#cut-info").textContent = notes + (research && !ranked && mode!=="mine" ? " · "+(records.length-research)+" other cuts · "+research+" CellWork research" : "");
+        : runs.length > 1
+          ? "All generations · Solana mainnet"
+          : generationLabel(g) +
+            " · " +
+            modelText(g.model) +
+            " · " +
+            networkLabel(g.network);
+    const research = records.filter(
+      (e) => e.actor && e.actor === (e.run || g).config?.researchActor,
+    ).length;
+    $("#cut-info").textContent =
+      notes +
+      (remaining.length && !ranked
+        ? loading
+          ? " · Loading earlier cuts…"
+          : " · Earlier cuts unavailable, retrying"
+        : "") +
+      (research && !ranked && mode !== "mine"
+        ? " · " +
+          (records.length - research) +
+          " public cuts · " +
+          research +
+          " CellWork research"
+        : "");
     box.classList.toggle("ranking", ranked);
     if (!count)
       box.innerHTML =
@@ -193,20 +273,21 @@ export function mountRecords(url) {
         header +
         part
           .map((e) => {
-            const h = hits.get(e.seq),
-              done = outcome(e, h, g);
-            const time = dt(g.started + elapsed(g.config, e.step));
+            const run = e.run || g,
+              h = hitFor(e),
+              done = outcome(e, h, run);
+            const time = dt(run.started + elapsed(run.config, e.step));
             const subject = e.actor
-              ? `<button class="text" data-address="${esc(e.actor)}" title="${esc(e.actor)}">${e.actor===g.config?.researchActor ? "CellWork research" : esc(shortAddress(e.actor))}</button>`
+              ? `<button class="text" data-address="${esc(e.actor)}" title="${esc(e.actor)}">${e.actor === run.config?.researchActor ? "CellWork research" : esc(shortAddress(e.actor))}</button>`
               : "Guest";
-            const credit = contributions.get(e.seq);
-            return `<div class="entry"><span class="cut-no">#${String(e.seq).padStart(3, "0")}<small>Step ${fmt(e.step)}</small></span>
- <time title="${time}">${g.network === "community" ? "" : "≈"}${time.slice(11, 19)}<small>${time.slice(0, 10)}</small></time>
+            const credit = e.run ? null : contributions.get(e.seq);
+            return `<div class="entry"><span class="cut-no">${run.network === "mainnet-beta" ? "<small class=run-tag>Gen " + (run.id - 3) + "</small>" : ""}#${String(e.seq).padStart(3, "0")}<small>Step ${fmt(e.step)}</small></span>
+ ${run.network === "mainnet-beta" ? '<span class="slot-no">' + fmt(e.slot) + "</span>" : `<time title="${time}">${g.network === "community" ? "" : "≈"}${time.slice(11, 19)}<small>${time.slice(0, 10)}</small></time>`}
  <span class="subject">${subject}${mine.has(e.id) || mine.has(e.tx) ? "<small>This device</small>" : ""}${credit ? "<small>Trained " + esc(credit) + "</small>" : ""}</span>
  <span class="area">${e.size} × ${e.size}<small>x ${e.x} · y ${e.y}</small></span>
- <strong class="loss">−${fmt(e.removed)}<small>cells</small></strong>
- <span class="effect">${done}${g.reason === "extinct" && g.count === e.seq && e.step < g.stop ? "<small>Last cut · " + fmt(g.stop - e.step) + " steps before death</small>" : ""}</span>
- <span class="row-links">${link(url(e, e.step), "Replay") + link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}<button type="button" data-share="${e.seq}" class="text">Share</button></span></div>`;
+ <strong class="loss">${e.removed ? "−" : ""}${fmt(e.removed)}<small>cells</small></strong>
+ <span class="effect">${done}${run.reason === "extinct" && run.count === e.seq && e.step < run.stop ? "<small>Last cut · " + fmt(run.stop - e.step) + " steps before death</small>" : ""}</span>
+ <span class="row-links">${link(replay(e), "Replay") + link("/verify?id=" + run.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}<button type="button" data-run="${run.id}" data-share="${e.seq}" class="text">Share</button></span></div>`;
           })
           .join("");
     $("#cut-count").textContent =
@@ -240,10 +321,14 @@ export function mountRecords(url) {
       draw();
       return;
     }
-    const event = g.events[Number(a.dataset.share) - 1];
+    const stream =
+      Number(a.dataset.run) === g.id
+        ? g.events
+        : older.get(Number(a.dataset.run));
+    const event = stream?.[Number(a.dataset.share) - 1];
     if (event)
       copy(
-        new URL(site(url(event, event.step)), location.origin).href,
+        new URL(site(replay(event)), location.origin).href,
         "Replay link copied",
       );
   };

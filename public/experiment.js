@@ -270,7 +270,7 @@ export async function experiment(shared, id) {
       </div>
       <div class="resources">${link("/methods", "How it works")}${link("/generations#compare-models", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
     </section>`);
-  const recordView = shared ? mountRecords(url) : null;
+  const recordView = shared ? mountRecords(url, !detail && liveChain ? runs : []) : null;
   if (["#cuts", "#origin", "#inherit"].includes(location.hash))
     $(location.hash)?.scrollIntoView();
   if (location.hash === "#experiment")

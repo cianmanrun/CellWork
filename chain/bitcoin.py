@@ -77,6 +77,11 @@ def regtest(directory,content):
         from inscription_plan import prepare,validate,finalize
         addr=call('getnewaddress','','bech32m')
         call('generatetoaddress',101,addr)
+        if content == payload("cw5"):
+            from session import funding_psbt
+            from embit.networks import NETWORKS
+            temp_key=ec.PrivateKey(os.urandom(32))
+            addr=script.p2tr(temp_key.get_public_key()).address(NETWORKS["regtest"])
         source=call('sendtoaddress',addr,0.00054734)
         call('generatetoaddress',1,addr)
         idx=next(o['n'] for o in call('getrawtransaction',source,True)['vout'] if o['scriptPubKey'].get('address')==addr)
@@ -87,9 +92,13 @@ def regtest(directory,content):
             try:validate({**p,key:value},coin,content)
             except ValueError:pass
             else:raise ValueError('Tampering was accepted')
-        signed=call('walletprocesspsbt',p['psbt'],True,'DEFAULT',True,True)
-        if not signed['complete']:raise ValueError('regtest wallet signature absent')
-        first,second=finalize(p,coin,content,signed['psbt'])
+        if content == payload("cw5"):
+            signature=funding_psbt(p,coin,temp_key)
+        else:
+            signed=call('walletprocesspsbt',p['psbt'],True,'DEFAULT',True,True)
+            if not signed['complete']:raise ValueError('regtest wallet signature absent')
+            signature=signed['psbt']
+        first,second=finalize(p,coin,content,signature)
         check=call('testmempoolaccept',[first,second])
         if not all(r['allowed'] for r in check):raise ValueError(check)
         for r,k in zip(check,['commit_vbytes','reveal_vbytes']):

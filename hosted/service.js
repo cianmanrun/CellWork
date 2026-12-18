@@ -11,6 +11,7 @@ import fs from "node:fs";
 import manifest from "./runtime/models.json" with { type: "json" };
 import { init, capture } from "./schema.js";
 import { activate, operate, lookup, release, finishRequest } from "./chain.js";
+import { relay } from "./relay.js";
 import postgres from "postgres";
 import {
   COMMUNITY_TICK,
@@ -83,6 +84,7 @@ export async function processRun({
     throw e;
   });
   await ready;
+  if (route === "relay") return { data: await relay(db, release(), selection) };
   if (route === "wall") {
     if (!Number.isSafeInteger(from) || from < 1 || from > 100000)
       return issue(400, "Invalid page anchor");

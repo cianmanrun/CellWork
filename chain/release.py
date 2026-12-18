@@ -1,6 +1,6 @@
 """CellWork owner console. Loopback only. Signatures are supplied by connected wallets."""
 from http.server import HTTPServer, BaseHTTPRequestHandler
-import argparse, base64, hashlib, json, os, secrets, sys, webbrowser, threading
+import argparse, base64, hashlib, json, os, secrets, sys, webbrowser, threading, time
 from pathlib import Path
 from urllib.parse import urlparse
 import requests
@@ -19,7 +19,8 @@ reader=requests.Session()
 reader.mount('https://',HTTPAdapter(max_retries=Retry(total=4,backoff_factor=.6,allowed_methods={'GET'},status_forcelist=[500,502,503,504])))
 def write(name,data):
     temp=DIR/(name+'.tmp')
-    temp.write_text(json.dumps(data,indent=2),encoding='utf8')
+    with temp.open('w',encoding='utf8') as f:
+        json.dump(data,f,indent=2);f.flush();os.fsync(f.fileno())
     temp.replace(DIR/name)
 def read(name):
     return json.loads((DIR/name).read_bytes())
@@ -29,7 +30,13 @@ def check(ok,msg):
 def rpc(method,*params):
     url=os.environ.get('SOLANA_RPC','https://api.mainnet-beta.solana.com')
     if urlparse(url).scheme!='https':raise ValueError('HTTPS RPC required')
-    r=requests.post(url,json={'jsonrpc':'2.0','id':1,'method':method,'params':params},allow_redirects=False,timeout=18)
+    for attempt in range(4):
+        try:
+            r=requests.post(url,json={'jsonrpc':'2.0','id':1,'method':method,'params':params},allow_redirects=False,timeout=18)
+            if r.status_code not in (429,500,502,503,504) or method=="sendTransaction":break
+        except requests.RequestException:
+            if attempt==3 or method=="sendTransaction":raise
+        time.sleep(1.5*2**attempt)
     r.raise_for_status()
     result=r.json()
     check('result' in result,'Solana RPC rejected the request. Check network and expiry.')
@@ -68,11 +75,23 @@ def check_bitcoin(p,raw):
     for api in APIS:
         record=get(api+'tx/'+txid).json()
         check(record['txid']==txid and record['status']['confirmed'],'Waiting for a Bitcoin block')
+        block=record['status']['block_hash']
+        if api==APIS[0]: first_block=block
+        check(first_block==block,'Block disagreement')
         check(record['vin'][0]['txid']==p['commit'] and record['vin'][0]['vout']==0,'Unexpected parent')
         check(record['vout'][0]['scriptpubkey_address']==p['owner'] and record['vout'][0]['value']==10000,'Wrong inscription output')
         check(get(api+'tx/'+txid+'/hex').text.strip()==p['reveal'],'Witness mismatch')
-    check(get('https://ordinals.com/content/'+p['expected_id']).content==raw,'Ordinals index has not returned the expected bytes')
+    # Verify the single-input, single-envelope reveal directly. No dependency on
+    # a third-party inscription index, and no assertion about its indexing status.
+    verify_witness(p, raw)
     return True
+
+def verify_witness(p, raw):
+    tx=btc.tx.Transaction.parse(bytes.fromhex(p['reveal']))
+    check(len(tx.vin)==len(tx.vout)==1 and tx.txid().hex()+'i0'==p['expected_id'],'Wrong reveal')
+    witness=tx.vin[0].witness.items
+    check(len(witness)==3 and witness[1]==bitcoin.envelope(witness[1][1:33],raw),'Noncanonical envelope')
+    check(bitcoin.extract(witness[1])==raw,'Wrong inscription bytes')
 
 def operate(action,data):
     if (DIR/'RETIRED').exists():
@@ -100,7 +119,7 @@ def operate(action,data):
                 check(result.status_code==200 and result.text.strip()==txid,'No relay confirmation. Retry the same signed plan only.')
             else:check(seen.status_code==200 and seen.json()['txid']==txid,'Cannot reconcile submission')
             r[key]=txid;write('record.json',r)
-        return {'message':'Submitted. Waiting for Bitcoin confirmation and Ordinals indexing.'}
+        return {'message':'Submitted. Waiting for Bitcoin confirmation and matching witnesses.'}
     if action=='bitcoin-read':
         check_bitcoin(p,raw)
         r['inscription']=p['expected_id']

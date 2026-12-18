@@ -9,6 +9,7 @@ for (const name of [
   "service.js",
   "schema.js",
   "chain.js",
+  "relay.js",
   "../public/wire.js",
   "../public/models.json",
   "../public/inscriptions.json",

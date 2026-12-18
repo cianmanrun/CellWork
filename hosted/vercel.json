@@ -9,7 +9,7 @@
       "destination": "/api/colony?route=run&number=:id"
     },
     {
-      "source": "/api/:action(runs|stroke|health|identity|quote|send|find|receipt)",
+      "source": "/api/:action(runs|stroke|health|identity|quote|send|find|receipt|relay)",
       "destination": "/api/colony?route=:action"
     }
   ],

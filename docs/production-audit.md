@@ -2,7 +2,7 @@
 
 ## Scope
 
-The public Pages release runs a shared CW5 community trial through Vercel and Postgres. See [the deployment limits](community.md). There is no registered mainnet inscription or funded Solana program. A local demo cannot establish those claims. [Verification results](validation.md) describe the evidence that exists. [Operations](operations.md) contains the exact commands.
+The public Pages release reads the current CW5 generation from Vercel and Postgres. See [the deployment limits](community.md). Consult the [release manifest](../public/inscriptions.json) for verified Bitcoin references and [live run index](https://cellwork-colony.vercel.app/api/runs) for each generation's actual network. See [owner release](owner-release.md) for the current controls. [Verification results](validation.md) describe the evidence that exists. [Operations](operations.md) contains the exact commands.
 
 | Area | Implemented and checked | Still needed before public opening |
 | --- | --- | --- |

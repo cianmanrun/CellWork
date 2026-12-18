@@ -1,3 +1,4 @@
+import { readReveal } from "./bitcoin-proof.js";
 import { verifyCut, receiptProof } from "./evidence.js";
 import { elapsed } from "./clock.js";
 import {
@@ -463,7 +464,7 @@ export async function verify() {
             "%",
         );
     };
-    const m = await load(g?.model || q.get("model") || "cw3"),
+    const m = await load(g?.model || q.get("model") || "cw5"),
       sha = await hash(JSON.stringify(m)),
       seed = new Colony(m);
     const data = g || {
@@ -485,16 +486,50 @@ export async function verify() {
         Number(inscription.bytes) +
         " B " +
         tag(inscription.sha) +
-        "Operator checked against ord. Recheck the original bytes with the CLI."
+        link(
+          "https://mempool.space/tx/" + inscription.id.slice(0, -2),
+          "Reveal transaction",
+        ) +
+        " · Read the witness from two public Bitcoin explorers and compare its SHA-256 locally."
       : "This model comes from the website. There is no verified Bitcoin mainnet inscription for it yet.";
     panel.innerHTML = `<section class="split"><div><div class="label">01 / Source</div><h2>${m.version.toUpperCase()} · ${net}</h2><p>Weights and initialization · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link("/engine.js", m.rule)}</p>${tag(sha)}<p>Initial state · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", "Training manifest")}</div></section>`;
     if (inscription) {
       panel.insertAdjacentHTML(
         "beforeend",
         '<div class="controls">' +
+          btn("read-witness", "Verify Bitcoin payload", "primary") +
           btn("confirm-payload", "Check inscription file") +
           '<input hidden type="file" id="inscribed-file"><output id="file-check">Download the Bitcoin content above, then compare its bytes here.</output></div>',
       );
+      on("read-witness", async () => {
+        const b = $("#read-witness");
+        b.disabled = true;
+        set(
+          "file-check",
+          "Checking the reveal on mempool.space and Blockstream…",
+        );
+        try {
+          const { height, payload } = await readReveal(inscription);
+          if (panel.session !== session) return;
+          const model = JSON.parse(new TextDecoder().decode(payload)).model;
+          if ((await hash(JSON.stringify(model))) !== sha)
+            throw Error("Model mismatch");
+          set(
+            "file-check",
+            "Both explorers report block " +
+              fmt(height) +
+              ". Payload and model fingerprints match. For independent inclusion verification, use your own node.",
+          );
+        } catch {
+          if (panel.session === session)
+            set(
+              "file-check",
+              "Could not verify both sources. Retry or use your own Bitcoin node.",
+            );
+        } finally {
+          b.disabled = false;
+        }
+      });
       on("confirm-payload", () => $("#inscribed-file").click());
       $("#inscribed-file").onchange = async (e) => {
         const file = e.target.files[0];
@@ -527,6 +562,30 @@ export async function verify() {
       "beforeend",
       `<section><div class="label">03 / Recorded cuts</div><h3>${net} · ${stepText(Number(g.step))}</h3>${sol ? tag(g.config.program) : "<p>" + "Offchain run. No Solana transaction." + "</p>"}<div id="events"></div></section><section><div class="label">04 / Compare fingerprints</div>SHA-256 fingerprint from the file${tag(g.digest)}<div class="controls">${btn("check", "Recompute locally", "primary") + btn("download", "Download run data")}</div><p id="result">Not checked</p><div class="controls"><label for="checkpoint">Inspect step</label><input type="number" min="0" max="${Number(g.step)}" id="checkpoint" value="${Number(g.step)}">${btn("inspect", "Compute step digest")}</div><code id="partial" class="hash"></code></section>`,
     );
+    if (g.network === "mainnet-beta" && g.config?.init) {
+      $("#events").insertAdjacentHTML(
+        "beforebegin",
+        "<p>" +
+          link(
+            "https://explorer.solana.com/tx/" +
+              encodeURIComponent(g.config.init),
+            "Initialization",
+          ) +
+          " · " +
+          link(
+            "https://explorer.solana.com/address/" +
+              encodeURIComponent(g.config.state),
+            "Generation account",
+          ) +
+          " · " +
+          link(
+            "https://explorer.solana.com/address/" +
+              encodeURIComponent(g.config.program),
+            "Program",
+          ) +
+          "</p>",
+      );
+    }
     $("#events").innerHTML =
       g.events
         .map(

@@ -112,3 +112,86 @@ test("No funding for substitutions, replay, wrong network, hidden instructions, 
     prepareSponsored({ ...g, stop: 90 }, r, p, payer.secret, call),
   );
 });
+
+test("Relay accepts only the approved erase, both signatures and the exact release", async (t) => {
+  const { execFileSync } = await import("node:child_process");
+  const { createHash } = await import("node:crypto");
+  const fs = await import("node:fs");
+  const { pathToFileURL } = await import("node:url");
+  const dir = fs.mkdtempSync("test-relay-");
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
+  execFileSync(process.execPath, ["tools/stage.js", dir]);
+  const lib = await import(pathToFileURL(dir + "/relay.js"));
+  const auth = randomBytes(32).toString("hex");
+  delete process.env.CELLWORK_FEE_KEY;
+  process.env.CELLWORK_RELAY_HASH = createHash("sha256")
+    .update(auth)
+    .digest("hex");
+  assert.equal(lib.authorized("Bearer " + auth), true);
+  assert.equal(lib.authorized("Bearer " + auth + "a"), false);
+  assert.equal(lib.authorized("Bearer " + "0".repeat(64)), false);
+  assert.equal(lib.authorized(undefined), false);
+  const ticket = await prepareSponsored(g, r, p, payer.secret, call);
+  const plan = { generation: g.id, ...g.config },
+    body = { request: ticket.request, wire: ticket.encoded };
+  assert.equal((await lib.validatedSubmission(plan, p, body)).sig, ticket.sig);
+  for (const pos of [0, 1, 65, 129, 170]) {
+    const wire = Buffer.from(ticket.encoded, "base64");
+    wire[pos] ^= 1;
+    await assert.rejects(
+      lib.validatedSubmission(plan, p, {
+        ...body,
+        wire: wire.toString("base64"),
+      }),
+    );
+  }
+  await assert.rejects(
+    lib.validatedSubmission({ ...plan, generation: 8 }, p, body),
+  );
+  await assert.rejects(lib.validatedSubmission(plan, { ...p, seq: 2 }, body));
+  await assert.rejects(
+    lib.validatedSubmission(plan, p, { ...body, request: ticket.sig }),
+  );
+
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { init } = await import("../hosted/schema.js");
+  const db = new PGlite();
+  t.after(() => db.close());
+  const sql = (client) => {
+    const q = async (parts, ...params) =>
+      (
+        await client.query(
+          parts.reduce((a, b, i) => a + "$" + i + b),
+          params,
+        )
+      ).rows;
+    q.begin = (fn) => db.transaction((t) => fn(sql(t)));
+    return q;
+  };
+  const q = sql(db);
+  await init(q, "baseline");
+  const now = Date.now();
+  await q`insert into cellwork.runs(id,sha,started,summary) values (3,'cw5',${now},${JSON.stringify({ count: 0 })})`;
+  await q`insert into cellwork.sponsored values (${ticket.request},null,10000,${p.actor},'example',${now},3,1)`;
+  await q`insert into cellwork.relay values (${ticket.request},${JSON.stringify(p)},${now})`;
+  assert.deepEqual((await lib.relay(q, plan, { operation: "next" })).job, p);
+  const prior = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = prior;
+  });
+  globalThis.fetch = async (url, { body }) => {
+    const packet = JSON.parse(body);
+    assert.equal(packet.method, "sendTransaction");
+    assert.equal(packet.params[0], ticket.encoded);
+    return Response.json({ result: ticket.sig });
+  };
+  assert.equal(
+    (await lib.relay(q, plan, { operation: "submit", ...body })).sig,
+    ticket.sig,
+  );
+  assert.equal((await lib.relay(q, plan, { operation: "next" })).job, null);
+  assert.equal(
+    (await q`select sig from cellwork.sponsored`)[0].sig,
+    ticket.sig,
+  );
+});

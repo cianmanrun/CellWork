@@ -1,3 +1,4 @@
+import { remoteEnabled } from "./relay.js";
 import { capture } from "./schema.js";
 import { checkProgram } from "./program.js";
 import { verifyAnchor } from "./anchor.js";
@@ -37,7 +38,8 @@ export async function activate(tx, previous, plan, sha, model) {
   const { generation: id, ...p } = plan;
   if (
     id !== previous + 1 ||
-    sponsorIdentity(process.env.CELLWORK_FEE_KEY).address !== p.sponsor
+    (!remoteEnabled() &&
+      sponsorIdentity(process.env.CELLWORK_FEE_KEY).address !== p.sponsor)
   )
     throw Error("generation or sponsor");
   const g = {
@@ -118,6 +120,17 @@ async function reserve(tx, g, r, p, client, now) {
     return denied();
   const binary = await checkProgram(g.config.program, rpc, "confirmed");
   if (binary.slot > g.config.origin) throw Error("Program upgraded");
+  if (remoteEnabled()) {
+    const request = await verifyPartial(
+      Buffer.from(p.raw, "base64"),
+      transactionMessage(g, p),
+      p.actor,
+    );
+    await tx`insert into cellwork.sponsored values (${request},null,10000,${p.actor},${client},${now},${g.id},${p.seq})`;
+    await tx`delete from cellwork.relay where created<${now - 120000}`;
+    await tx`insert into cellwork.relay values (${request},${tx.json(p)},${now})`;
+    return { data: { request, queued: true } };
+  }
   const ticket = await prepareSponsored(g, r, p, process.env.CELLWORK_FEE_KEY);
   await tx`insert into cellwork.sponsored values (${ticket.request},${ticket.sig},${ticket.fee},${p.actor},${client},${now},${g.id},${p.seq})`;
   return { ticket };

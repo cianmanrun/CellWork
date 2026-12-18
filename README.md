@@ -4,7 +4,11 @@
 
 A living, editable 160 × 96 neural cellular automaton. Grow a colony from one cell, cut a hole in it, then replay the record with exactly one stroke omitted. The reference simulator runs locally without a wallet.
 
-[Join the shared colony](https://cianmanrun.github.io/CellWork/) or [run a private copy](https://cianmanrun.github.io/CellWork/?local). Both use CW3. The [community service](docs/community.md) keeps the earlier CW4 trial available for replay.
+[Join the shared colony](https://cianmanrun.github.io/CellWork/) or [run a private copy](https://cianmanrun.github.io/CellWork/?local). The shared generation uses CW5. The private comparison baseline uses CW3. The [community service](docs/community.md) keeps the earlier CW4 trial available for replay.
+
+## CW5 · shared experiment
+
+Read [the live run manifest](https://cellwork-colony.vercel.app/api/runs) for the current network. A Bitcoin inscription stores the rule, weights and initial conditions. Computation runs off-chain. Only a run labelled `mainnet-beta` uses the Solana mainnet program for damage. Earlier experiments retain their original network labels. The [Windows release procedure](docs/owner-release.md) describes the bounded fee worker and its failure modes.
 
 ## CW3 · excitable tissue
 
@@ -12,7 +16,7 @@ A cell holds resource, excitation and refractory debt. A learned local function 
 
 ## GitHub Pages
 
-[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, four models, Methods and imported run verification work on this static host. The hosted build uses PUBLIC_API_ORIGIN for shared records and project identity. Without that setting Pages uses public/links.json and local runs only. The hosted service can activate [sponsored Solana generations](docs/sponsored-release.md) after a verified Bitcoin release. The standalone server remains available for self-hosting. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
+[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, five models, Methods and imported run verification work on this static host. The hosted build uses PUBLIC_API_ORIGIN for shared records and project identity. Without that setting Pages uses public/links.json and local runs only. The hosted service can activate [sponsored Solana generations](docs/sponsored-release.md) after a verified Bitcoin release. The standalone server remains available for self-hosting. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
 
 ## Run
 

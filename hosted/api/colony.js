@@ -1,4 +1,5 @@
 import { allowed, processRun } from "../service.js";
+import { authorized } from "../relay.js";
 import { createHmac } from "node:crypto";
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -11,6 +12,22 @@ export default async function handler(req, res) {
   const fail = (s, error) => res.status(s).json({ error });
   if (req.method === "OPTIONS") return res.status(204).end();
   const { route, number, from = "0", resume } = req.query;
+  if (route === "relay") {
+    if (req.method !== "POST" || !authorized(req.headers.authorization))
+      return fail(403, "Unavailable");
+    if (
+      !req.body ||
+      Number(req.headers["content-length"]) > 1600 ||
+      JSON.stringify(req.body).length > 1600
+    )
+      return fail(400, "Invalid relay request");
+    try {
+      const result = await processRun({ route, selection: req.body });
+      return res.status(200).json(result.data);
+    } catch {
+      return fail(503, "Not ready");
+    }
+  }
   if (route === "identity")
     return res.status(200).json({
       ca: process.env.PUBLIC_CA || null,

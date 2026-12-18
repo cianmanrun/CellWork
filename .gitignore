@@ -17,3 +17,11 @@ test-results/
 !.env.example
 .vercel/
 hosted/runtime/
+
+*.cw
+*.dpapi
+*.psbt
+**/cw5-plan/
+**/release-v1/
+signed-btc.json
+operator.token

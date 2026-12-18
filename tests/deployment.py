@@ -2,6 +2,7 @@
 import sys,time,base64,requests
 sys.path.insert(0,"chain")
 from launch_sol import *
+from session import deploy_packet
 session=requests.Session()
 session.trust_env=False
 def rpc(method,*params):
@@ -21,10 +22,8 @@ payer=Keypair();address=str(payer.pubkey())
 confirm(rpc("requestAirdrop",address,200000000))
 record={"generation":4,"reserved":0}
 for phase in ["buffer","program","state"]:
-    packet=build(rpc,address,phase,record,network)
-    txn=Transaction.from_bytes(base64.b64decode(packet["packet"]))
-    txn.partial_sign([payer],txn.message.recent_blockhash)
-    signed=base64.b64encode(bytes(txn)).decode()
+    packet,signed=deploy_packet(rpc,payer,phase,record,lambda:None,network)
+    txn=Transaction.from_bytes(base64.b64decode(signed))
     sig=verify(packet,signed)
     assert rpc("sendTransaction",signed,{"encoding":"base64","preflightCommitment":"confirmed"})==sig
     confirm(sig)
@@ -35,3 +34,28 @@ assert program_info(rpc,record["program"],payer.pubkey())>0
 state=rpc("getAccountInfo",record["state"],{"encoding":"base64","commitment":"finalized"})["value"]
 assert state["owner"]==record["program"] and base64.b64decode(state["data"][0])==struct.pack("<QQ",4,0)
 print("Verified program bytecode, payer, owner and state. Same deployment and sponsor address.")
+
+import sqlite3
+from local_sponsor import approve_erase, reconstruct
+chain=dict(generation=4,model="cw5",sponsor=address,state=record["state"],program=record["program"],
+           origin=rpc("getSlot",{"commitment":"finalized"}))
+actor=Keypair()
+block=Hash.from_string(rpc("getLatestBlockhash",{"commitment":"confirmed"})["value"]["blockhash"])
+ix=Instruction(Pubkey.from_string(chain["program"]),struct.pack("<QQBBB5x",4,1,72,40,16),
+               [AccountMeta(Pubkey.from_string(chain["state"]),False,True),AccountMeta(actor.pubkey(),True,False)])
+tx=Transaction.new_unsigned(Message.new_with_blockhash([ix],payer.pubkey(),block))
+tx.partial_sign([actor],block)
+job=dict(x=72,y=40,size=16,seq=1,generation=4,actor=str(actor.pubkey()),blockhash=str(block),
+         raw=base64.b64encode(bytes(tx)).decode())
+db=sqlite3.connect(":memory:")
+for change in [dict(x=74),dict(size=32),dict(seq=2),dict(actor=address),dict(raw=job["raw"]+"AAAA")]:
+    try:reconstruct(chain,{**job,**change})
+    except ValueError:pass
+    else:raise ValueError("unsafe erase accepted")
+result=approve_erase(chain,job,payer,db,lambda:None,rpc,network)
+assert result==approve_erase(chain,job,payer,db,lambda:None,rpc,network)
+assert db.execute("select sum(fee) from charges").fetchone()[0]==10000
+confirm(rpc("sendTransaction",result["wire"],{"encoding":"base64","preflightCommitment":"confirmed"}))
+data=rpc("getAccountInfo",chain["state"],{"encoding":"base64","commitment":"finalized"})["value"]
+assert base64.b64decode(data["data"][0])==struct.pack("<QQ",4,1)
+print("Local sponsored erase finalized, sequence advanced once, replay deduplicated, tampering rejected.")

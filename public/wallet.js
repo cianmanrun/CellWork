@@ -49,7 +49,7 @@ export async function receipt(feedback) {
   const pending = JSON.parse(localStorage.getItem(key) || "null");
   if (!pending) return false;
   let { sig, height } = pending;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 25; i++) {
     const r = await get(
       "/api/receipt?" + (sig ? "tx=" + sig : "request=" + pending.request),
     );
@@ -75,7 +75,9 @@ export async function receipt(feedback) {
     feedback(
       (r.status === "confirmed"
         ? "Confirmed"
-        : "Checking original transaction") +
+        : !sig
+          ? "Waiting for project fee signature"
+          : "Checking original transaction") +
         " · " +
         (sig || pending.request).slice(0, 10) +
         "…",

@@ -66,7 +66,7 @@ const server = http.createServer(async (req, res) => {
       "Referrer-Policy": "no-referrer",
       "Cache-Control": "no-store",
       "Content-Security-Policy":
-        "default-src 'self'; connect-src 'self' https://api.devnet.solana.com https://api.mainnet-beta.solana.com; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; connect-src 'self' https://api.devnet.solana.com https://api.mainnet-beta.solana.com https://mempool.space https://blockstream.info; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     });
     res.end(
       type === "json" && !Buffer.isBuffer(data) ? JSON.stringify(data) : data,

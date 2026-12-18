@@ -4,6 +4,7 @@ import { scopeTools } from "./scope.js";
 import {
   $,
   modelText,
+  generationLabel,
   visualModel,
   archivedStudy,
   all,
@@ -174,7 +175,7 @@ export async function experiment(shared, id) {
     ? "I inscribed a self-healing neural network on <strong>Bitcoin</strong> and gave everyone on <strong>Solana</strong> an eraser."
     : "The public colony uses a model inscribed on Bitcoin and records cuts on Solana. This independent copy does not affect it.";
   const stage = detail
-    ? `<h1>Generation ${id}</h1>
+    ? `<h1>${generationLabel(g)}</h1>
        <p>${networkLabel(g.network)} · ${dt(g.started)}</p>
        <p>${g.stop === null ? "This colony is still alive." : g.reason === "extinct" ? "The last cell died." : "This run was closed by the operator."} Pick an event below to see what the colony looked like at that moment.</p>`
     : `<h1>One pixel against <br>the entire internet.</h1>
@@ -206,9 +207,10 @@ export async function experiment(shared, id) {
       ${playground}
     </article>
     <div class="ticker">
-      ${readout("Time alive", "age")}${readout("Living cells", "live")}${readout("Cuts", "damage")}${readout("Healed cuts", "recovery")}
-      <div class="result"><small>Last cut</small><output id="recent"></output><span id="outcome"></span></div>
+      ${readout("Time alive", "age")}${readout("Living cells", "live")}${readout("Damaging cuts", "damage")}${readout("Healed cuts", "recovery")}
+      <div class="result"><small>Last damaging cut</small><output id="recent"></output><span id="outcome"></span></div>
     </div>
+    <div id="afterlife"></div>
     ${shared ? logPanel() : ""}
     <section class="story" id="origin">
       <div><h2>It started with a single cell.</h2>
@@ -263,7 +265,7 @@ export async function experiment(shared, id) {
     <section class="record">
       <div class="row"><h2>Experiment record</h2>${link("/" + model.version + ".json", "Model JSON")}</div>
       <div class="pair">
-        <dl>${stat("Model", modelText(model.version)) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox && !community ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
+        <dl>${stat("Model", modelText(model.version)) + stat("Generation", g ? generationLabel(g).split(" ")[1] : "Local trial") + stat("Time per step", (shared && !sandbox && !community ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
         <dl>${stat("Network layers", model.repair ? "4 → 12 → 2 + 7 → 12 → 1" : model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", (model.shape ? 5 : fields.length) + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
       </div>
       <div class="resources">${link("/methods", "How it works")}${link("/generations#compare-models", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
@@ -380,6 +382,13 @@ export async function experiment(shared, id) {
       ctx.restore();
     }
     $("#extinct").hidden = !!view.live;
+    if(liveChain && g.stop !== null && g.reason === "extinct" && !$("#death-summary")) {
+      import("./extinction.js").then(({showEnd})=>showEnd(g,model)).catch(()=>{});
+    }
+    if(liveChain && g.reason==="extinct" && !detail && !$("#end-links")){
+      $(".instruments").insertAdjacentHTML("beforeend",'<div id="end-links" class="controls">'+link("#death-summary","Death report")+link("/live?run="+g.id,"Cut replays")+link("/verify?id="+g.id,"Verify")+"</div>")
+    }
+    if (liveChain && g.stop !== null && $(".wallet-session")) $(".wallet-session").hidden = true;
     if (
       (planeVisible || paused || at !== null || !view.live) &&
       (lastState !== view.s || lastLayer !== tools.layer())
@@ -424,7 +433,7 @@ export async function experiment(shared, id) {
         set(
           "fig",
           liveChain
-            ? "This generation ended. The next release requires a verified model and a new Solana state."
+            ? "This generation has ended. View the final steps or inspect the death report."
             : "This generation ended. A new colony starts after a minute with the same weights.",
         );
       else if (!connected)
@@ -481,7 +490,7 @@ export async function experiment(shared, id) {
     set(
       "badge",
       !view.live
-        ? "Extinct"
+        ? liveChain ? generationLabel(g)+" · Extinct" : "Extinct"
         : at !== null
           ? "History"
           : !shared && paused
@@ -1017,7 +1026,7 @@ export async function experiment(shared, id) {
             if (g.stop !== null && !detail) {
               if (
                 at === null &&
-                (g.reason === "closed" ||
+                (liveChain || g.reason === "closed" ||
                   Date.now() - g.started - elapsed(g.config, g.stop) > 60000)
               ) {
                 const [latest] = await get("/api/runs");
@@ -1032,7 +1041,7 @@ export async function experiment(shared, id) {
           }
         }
       },
-      community ? 1400 : 1100,
+      g.stop !== null && liveChain ? 8000 : community ? 1400 : 1100,
     );
   $("#timeline").oninput = async (e) => {
     flushFrames();

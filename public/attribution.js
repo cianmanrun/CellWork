@@ -16,7 +16,7 @@ export function outcome(e, h, g) {
 export function ranks(events, hits, g) {
   const map = new Map();
   for (const e of events) {
-    if (!e.actor) continue;
+    if (!e.actor || e.actor === g.config?.researchActor) continue;
     const a = map.get(e.actor) ?? {
       address: e.actor,
       cuts: 0,

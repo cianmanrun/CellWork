@@ -170,6 +170,6 @@ export function picker(options, network, sponsored = false, watch) {
   });
 }
 export const riskError = (e) =>
-  /malicious|suspicious|blocked|phishing|unsafe|scam|dangerous|security risk|恶意|可疑|风险|阻止|拦截|钓鱼/i.test(
+  /malicious|suspicious|fraud|欺诈|詐騙|诈骗|blocked|phishing|unsafe|scam|dangerous|security risk|恶意|可疑|风险|阻止|拦截|钓鱼/i.test(
     String(e?.message ?? e),
   );

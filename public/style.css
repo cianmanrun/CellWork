@@ -1939,3 +1939,15 @@ dialog::backdrop {
 #pair.growth-replay {
   grid-template-columns: 1fr;
 }
+
+.death-player {position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center}
+.death-player canvas {width:100%;height:auto;display:block}
+.death-player output,.death-player button {position:absolute;font:12px/1.5 var(--mono);background:#000;color:var(--ink)}
+.death-player output {top:8px;left:10px;color:var(--accent)}
+.death-player button {bottom:8px;right:10px;min-height:34px}
+.scope:has(.death-player) #extinct,.scope #extinct[hidden] ~ .death-player {display:none}
+#death-summary small,#successor small {font:12px var(--mono);color:var(--accent)}
+#afterlife:empty {display:none}
+#afterlife summary {cursor:pointer}
+#afterlife p {overflow-wrap:anywhere}
+@media(max-width:500px){.death-player output,.death-player button{font-size:10px}}

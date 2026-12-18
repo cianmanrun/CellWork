@@ -10,7 +10,7 @@ export function transactionMessage(g, p) {
     state,
     sponsor,
     actor: p.actor,
-    generation: g.id,
+    generation: g.config.wireGeneration ?? g.id,
     seq: p.seq,
     x: p.x,
     y: p.y,

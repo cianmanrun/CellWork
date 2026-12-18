@@ -5,6 +5,7 @@ import { elapsed } from "./clock.js";
 import {
   $,
   modelText,
+  generationLabel,
   visualModel,
   archivedStudy,
   all,
@@ -12,6 +13,7 @@ import {
   path,
   site,
   isStatic,
+  hosted,
   networkLabel,
   bitcoinBlock,
   main,
@@ -75,11 +77,11 @@ export async function archive() {
   main(
     title(
       "Generations",
-      "Each generation starts with one cell. Generation numbers follow the experiment log, including earlier research runs. CW1 is the first model on Bitcoin.",
+      "Each generation starts with one cell. Each lifetime gets a new number. A model can live through several generations. CW1 is the first model inscribed on Bitcoin.",
     ) +
       `<div class="row"><label for="filter">Shared records</label><select id="filter"><option>All runs</option><option>Active</option><option>Ended</option></select></div>
  <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>CW1 is the model inscribed on Bitcoin. Lab 1, Lab 2 and Lab 3 are earlier research models. Compare CW1 with its parent, Lab 3, or pick another pair. Both get the same cuts at the same steps.</p>
- <div class="controls"><select id="sample" aria-label="Damage series"><option>Test cut · Step 55</option><option>Lab training cuts · Steps 48 and 52</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
+ <div class="controls"><select id="sample" aria-label="Damage series"><option>Test cut · Step 55</option><option>Lab training cuts · Steps 48 and 52</option>${runs.map((g) => "<option>" + generationLabel(g) + "</option>").join("")}</select>
  <select id="left" aria-label="First model">${options(choices.indexOf("cw3"))}</select><select id="right" aria-label="Second model">${options(choices.indexOf("cw5"))}</select>${btn("compare", "Run comparison", "primary")}</div><p id="comparison-state" role="status"></p><div id="results" class="pair"></div></section>`,
   );
   function list() {
@@ -89,7 +91,7 @@ export async function archive() {
         .filter((g) => !f || (g.stop === null ? 1 : 2) === f)
         .map(
           (g) =>
-            `<section class="split"><div><h3>${link("/generations/" + g.id, gen + " " + g.id)} · ${modelText(g.model)}</h3><p>${esc(networkLabel(g.network))} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : dt(g.started + elapsed(g.config, g.stop))}</code></div><div><dl>${stat("Age", (elapsed(g.config, g.step) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
+            `<section class="split"><div><h3>${link("/generations/" + g.id, generationLabel(g))} · ${modelText(g.model)}</h3><p>${esc(networkLabel(g.network))} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : (g.network==="mainnet-beta"?"Ended at step "+fmt(g.stop):dt(g.started + elapsed(g.config, g.stop)))}</code></div><div><dl>${stat(g.network==="mainnet-beta"?"Model steps":"Age", g.network==="mainnet-beta"?fmt(g.step):(elapsed(g.config, g.step) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${g.reason==="extinct"?link("/generations/"+g.id+"#death-summary","Death report"):""}${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
         )
         .join("") ||
       "<p>" + (runs.length ? "No matching records." : empty) + "</p>";
@@ -128,8 +130,8 @@ export async function archive() {
         await checked(g, await load(g.model, g.sha), false, (step) =>
           set(
             "comparison-state",
-            "Checking generation " +
-              g.id +
+            "Checking " +
+              generationLabel(g) +
               " · " +
               fmt(step) +
               " / " +
@@ -229,7 +231,7 @@ export async function replay(id) {
           "No cuts were recorded in this snapshot. Scrub the timeline to see how the colony grew from its seed.",
         )
       : title(question, explanation)) +
-      `<div class="row"><label>${id ? gen + " " + id : "Local trial"} · ${modelText(model.version)}</label><select id="which" aria-label="Stroke"><option value="0">Keep every cut</option>${events.map((e) => '<option value="' + e.seq + '">#' + e.seq + " · " + stepText(e.step) + " · (" + e.x + ", " + e.y + ")</option>").join("")}</select>${btn("copy", cp, "text")}</div>
+      `<div class="row"><label>${id ? generationLabel(g) : "Local trial"} · ${modelText(model.version)}</label><select id="which" aria-label="Stroke"><option value="0">Keep every cut</option>${events.map((e) => '<option value="' + e.seq + '">#' + e.seq + " · " + stepText(e.step) + " · (" + e.x + ", " + e.y + ")</option>").join("")}</select>${btn("copy", cp, "text")}</div>
  <div class="controls"><button class="mobile" id="switch">Switch view</button></div>
  <div id="pair" data-view="a" class="pair"><figure>${grid("a")}${cap(2, a, "A")}<output id="ra"></output></figure><figure>${grid("b")}${cap(3, b, "B")}<output id="rb"></output></figure></div>
  <div class="controls">${btn("play", "", "primary") + btn("prev", "−1") + btn("next", "+1")}<select id="speed" aria-label="Speed"><option>1×</option><option>2×</option><option>4×</option><option>16×</option></select>${btn("align", "Jump to cut") + btn("diff", "Difference map")}<output id="pos"></output></div>
@@ -635,7 +637,7 @@ export async function verify() {
             '<p class="proof-link">' +
               link(
                 "/verify?id=" + run.id,
-                "Verify generation " + run.id + " on Solana mainnet",
+                "Verify " + generationLabel(run) + " on Solana mainnet",
               ) +
               "</p>",
           );
@@ -647,12 +649,12 @@ export async function verify() {
       validator || ["devnet", "testnet", "mainnet-beta"].includes(g.network);
     panel.insertAdjacentHTML(
       "beforeend",
-      `<section><div class="label">03 / Recorded cuts</div><h3>${net} · ${stepText(Number(g.step))}</h3>${sol ? tag(g.config.program) : "<p>" + "Offchain run. No Solana transaction." + "</p>"}<div id="events"></div></section><section><div class="label">04 / Compare fingerprints</div>SHA-256 fingerprint from the file${tag(g.digest)}<div class="controls">${btn("check", "Recompute locally", "primary") + btn("download", "Download run data")}</div><p id="result">Not checked</p><div class="controls"><label for="checkpoint">Inspect step</label><input type="number" min="0" max="${Number(g.step)}" id="checkpoint" value="${Number(g.step)}">${btn("inspect", "Compute step digest")}</div><code id="partial" class="hash"></code></section>`,
+      `<section><div class="label">03 / Recorded cuts</div><h3>${g.network==="mainnet-beta"?esc(generationLabel(g))+" · ":""}${net} · ${stepText(Number(g.step))}</h3>${sol ? tag(g.config.program) : "<p>" + "Offchain run. No Solana transaction." + "</p>"}<div id="events"></div></section><section><div class="label">04 / Compare fingerprints</div>SHA-256 fingerprint from the file${tag(g.digest)}<div class="controls">${btn("check", "Recompute locally", "primary") + btn("download", "Download run data")}</div><p id="result">Not checked</p><div class="controls"><label for="checkpoint">Inspect step</label><input type="number" min="0" max="${Number(g.step)}" id="checkpoint" value="${Number(g.step)}">${btn("inspect", "Compute step digest")}</div><code id="partial" class="hash"></code></section>`,
     );
     if (g.network === "mainnet-beta" && g.config?.init) {
       $("#events").insertAdjacentHTML(
         "beforebegin",
-        "<p>" +
+        "<details><summary>Raw Solana identifiers</summary><p>Database run ID " + Number(g.id) + " · Program counter " + Number(g.config.wireGeneration ?? g.id) + ". The first public run followed three research runs. Verify the original value against its unique state account.</p></details><p>" +
           link(
             "https://explorer.solana.com/tx/" +
               encodeURIComponent(g.config.init),
@@ -857,10 +859,10 @@ export async function verify() {
   const fail = () =>
     (panel.textContent =
       "Record unavailable or malformed. Check the generation, transaction or file.");
-  async function find(v) {
+  async function find(v, byNumber=false) {
     try {
       const ref = /^[0-9]+$/.test(v)
-        ? { id: Number(v), seq: Number(q.get("event")) }
+        ? { id: byNumber && hosted ? Number(v)+3 : Number(v), seq: Number(q.get("event")) }
         : await get("/api/find?tx=" + encodeURIComponent(v));
       await show(await get("/api/runs/" + ref.id), ref.seq);
       history.replaceState(
@@ -875,7 +877,7 @@ export async function verify() {
   $("#lookup").hidden = isStatic;
   $("#lookup").onsubmit = (e) => {
     e.preventDefault();
-    find($("#lookup input").value.trim());
+    find($("#lookup input").value.trim(), true);
   };
   on("local", () => show());
   on("import", () => $("#file").click());

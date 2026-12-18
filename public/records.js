@@ -1,6 +1,7 @@
 import {
   $,
   modelText,
+  generationLabel,
   visualModel,
   all,
   networkLabel,
@@ -154,16 +155,16 @@ export function mountRecords(url) {
       labels.map((s) => "<span>" + s + "</span>").join("") +
       "</div>";
     const notes = ranked
-      ? "Wallet totals for this generation. Guests are not combined into a single competitor."
+      ? "Participant wallets only. CellWork research cuts are excluded."
       : mode === "mine"
         ? "Cuts submitted on this device. Clearing browser storage clears this filter."
-        : "Generation " +
-          g.id +
+        : generationLabel(g) +
           " · " +
           modelText(g.model) +
           " · " +
           networkLabel(g.network);
-    $("#cut-info").textContent = notes;
+    const research = records.filter(e=>e.actor && e.actor===g.config?.researchActor).length;
+    $("#cut-info").textContent = notes + (research && !ranked && mode!=="mine" ? " · "+(records.length-research)+" other cuts · "+research+" CellWork research" : "");
     box.classList.toggle("ranking", ranked);
     if (!count)
       box.innerHTML =
@@ -196,7 +197,7 @@ export function mountRecords(url) {
               done = outcome(e, h, g);
             const time = dt(g.started + elapsed(g.config, e.step));
             const subject = e.actor
-              ? `<button class="text" data-address="${esc(e.actor)}" title="${esc(e.actor)}">${esc(shortAddress(e.actor))}</button>`
+              ? `<button class="text" data-address="${esc(e.actor)}" title="${esc(e.actor)}">${e.actor===g.config?.researchActor ? "CellWork research" : esc(shortAddress(e.actor))}</button>`
               : "Guest";
             const credit = contributions.get(e.seq);
             return `<div class="entry"><span class="cut-no">#${String(e.seq).padStart(3, "0")}<small>Step ${fmt(e.step)}</small></span>
@@ -369,7 +370,7 @@ export async function library() {
  <div class="model-meta"><span>Bitcoin</span>${registeredHere ? link("https://ordinals.com/inscription/" + ref.id, esc(ref.id.slice(0, 10) + "…" + ref.id.slice(-7))) : "Not inscribed"}</div>
  <details><summary>Weights &amp; provenance</summary>
  ${live ? "<p>" + reference + ". This reproducible sample starts with one cell and has no erasures.</p>" : ""}
- <p>Experiment history · ${generations ? generations.map((g) => link("/generations/" + g.id, "Generation " + g.id)).join(" · ") || "No shared runs" : "Run index unavailable"}. Generation numbers identify runs, including earlier research, independently of model releases.</p><code>Source ID · ${esc(id)}</code><code>Model SHA-256 · ${esc(item.sha)}</code>
+ <p>Experiment history · ${generations ? generations.map((g) => link("/generations/" + g.id, generationLabel(g))).join(" · ") || "No shared runs" : "Run index unavailable"}. A generation is one lifetime. Several generations can use the same model.</p><code>Source ID · ${esc(id)}</code><code>Model SHA-256 · ${esc(item.sha)}</code>
  ${id === "cw5" ? "<p>CW1 is the first Bitcoin release. The inscription and downloaded files retain the original research ID, cw5.</p>" : ""}
  ${registeredHere ? "<code>Inscription ID · " + esc(ref.id) + "</code><code>Payload SHA-256 · " + esc(ref.sha) + "</code>" : ""}
  ${item.sourceDigest ? "<code>Parent record · " + esc(item.sourceDigest) + "</code>" : ""}

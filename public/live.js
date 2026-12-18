@@ -1,6 +1,7 @@
 import {
   $,
   modelText,
+  generationLabel,
   visualModel,
   fmt,
   dt,
@@ -25,7 +26,7 @@ const clip = (n, max) => Math.max(0, Math.min(n, max));
 const label = (n) => "#" + String(n).padStart(3, "0");
 const block = (g, e) => {
   const time = dt(g.started + elapsed(g.config, e.step)),
-    who = e.actor ? shortAddress(e.actor) : "Guest";
+    who = e.actor && e.actor===g.config?.researchActor ? "CellWork research" : e.actor ? shortAddress(e.actor) : "Guest";
   const el = document.createElement("article");
   el.dataset.seq = e.seq;
   el.innerHTML = `<div class="cutline"><strong>${label(e.seq)}</strong><span title="${esc(e.actor || "Anonymous participant")}">${esc(who)}</span><time title="${time}">${time.slice(11, 19)} UTC</time></div>
@@ -206,7 +207,7 @@ export async function live() {
     $(".wall-bottom").hidden = total === 0;
     $("#wall-page").textContent = "Page " + page + " / " + pages;
     $("#wall-total").textContent =
-      fmt(total) + " cut" + (total === 1 ? "" : "s") + " in generation " + g.id;
+      fmt(total) + " cut" + (total === 1 ? "" : "s") + " in " + generationLabel(g);
     $("#wall-pages").hidden = pages === 1;
     $("#wall-prev").disabled = page === 1;
     $("#wall-next").disabled = page >= pages;
@@ -234,7 +235,7 @@ export async function live() {
     }
     if (!rows.length) {
       const older = runs.find((run) => run.id < g.id && run.count > 0);
-      grid.innerHTML = `<p class="wall-empty">No cuts recorded in this generation. ${g.stop === null && g.config?.sponsor ? "Choose a spot on the colony and sign one cut. CellWork pays the network fee. You pay 0 SOL. " : ""}${link("/", "Visit the colony")}${older ? " · " + link("/live?run=" + older.id, "Replay generation " + older.id) : ""}</p>`;
+      grid.innerHTML = `<p class="wall-empty">No cuts recorded in this generation. ${g.stop === null && g.config?.sponsor ? "Choose a spot on the colony and sign one cut. CellWork pays the network fee. You pay 0 SOL. " : ""}${link("/", "Visit the colony")}${older ? " · " + link("/live?run=" + older.id, "Replay " + generationLabel(older)) : ""}</p>`;
       return;
     }
     grid.querySelector(".wall-empty")?.remove();
@@ -320,7 +321,7 @@ export async function live() {
       const opts = runs
         .map(
           (r) =>
-            `<option value="${Number(r.id)}">Generation ${Number(r.id)} · ${esc(modelText(r.model))}</option>`,
+            `<option value="${Number(r.id)}">${generationLabel(r)} · ${esc(modelText(r.model))}</option>`,
         )
         .join("");
       if (select.innerHTML !== opts) select.innerHTML = opts;

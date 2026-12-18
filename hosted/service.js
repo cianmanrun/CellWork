@@ -10,7 +10,15 @@ import current from "./runtime/cw5.json" with { type: "json" };
 import fs from "node:fs";
 import manifest from "./runtime/models.json" with { type: "json" };
 import { init, capture } from "./schema.js";
-import { activate, operate, lookup, release, finishRequest } from "./chain.js";
+import {
+  activate,
+  operate,
+  lookup,
+  release,
+  finishRequest,
+  runningPlan,
+  rotate,
+} from "./chain.js";
 import { relay } from "./relay.js";
 import postgres from "postgres";
 import {
@@ -84,7 +92,24 @@ export async function processRun({
     throw e;
   });
   await ready;
-  if (route === "relay") return { data: await relay(db, release(), selection) };
+  if (route === "relay") {
+    const base = release();
+    if (selection.operation === "rotate")
+      return { data: await rotate(db, base, selection) };
+    if (!base || selection.operation === "preflight")
+      return { data: await relay(db, base, selection) };
+    const [last] =
+      await db`select summary from cellwork.runs order by id desc limit 1`;
+    const current = runningPlan(base, last.summary);
+    if (selection.operation === "status")
+      return { data: { plan: current, summary: last.summary } };
+    if (
+      current.generation !== base.generation &&
+      selection.generation !== current.generation
+    )
+      throw Error("stale session");
+    return { data: await relay(db, current, selection) };
+  }
   if (route === "wall") {
     if (!Number.isSafeInteger(from) || from < 1 || from > 100000)
       return issue(400, "Invalid page anchor");
@@ -129,7 +154,7 @@ export async function processRun({
       return operate({
         tx,
         row,
-        plan,
+        plan: runningPlan(plan, row.summary),
         next,
         route,
         selection,

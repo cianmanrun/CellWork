@@ -11,6 +11,7 @@ for (const name of [
   "chain.js",
   "relay.js",
   "../public/wire.js",
+  "../public/succession-proof.js",
   "../public/models.json",
   "../public/inscriptions.json",
   "../public/engine.js",

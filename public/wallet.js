@@ -1,4 +1,4 @@
-import { get, stat, esc, hosted, networkLabel } from "./ui.js";
+import { get, stat, esc, hosted, networkLabel, generationNumber } from "./ui.js";
 import { dialog, picker, riskError } from "./wallet-dialog.js";
 import { valid } from "./engine.js";
 import { pub } from "./wire.js";
@@ -25,22 +25,32 @@ addEventListener("wallet-standard:register-wallet", (e) => {
 });
 dispatchEvent(new CustomEvent("wallet-standard:app-ready", { detail: api }));
 // Pin the published deployment separately from the API supplying the live run.
+import { proveSuccessor } from "./succession-proof.js";
+let verifiedKey;
+const fingerprint = g => JSON.stringify([g.id,g.config]);
+async function authorizeDeployment(g){
+  if(hosted && g.id>4 && verifiedKey!==fingerprint(g)){
+    const key=fingerprint(g);
+    try {await proveSuccessor(g);verifiedKey=key;}catch{return false;}
+  }
+  return verifiedDeployment(g);
+}
 function verifiedDeployment(g) {
   if (!hosted) return true;
   return (
     window.self === window.top &&
     window.isSecureContext &&
     g.network === "mainnet-beta" &&
-    g.id === 4 &&
+    g.id >= 4 &&
     g.model === "cw5" &&
     g.sha ===
       "3ec684f20c1cc9892fa0ddc4d8e312fac7c01c5e0e84d7fb4add608f46aef547" &&
     g.config.program === "9mRPdm6uWL3tMBDtu8fewKmSM74jYRywRSdvPgq32Uza" &&
-    g.config.state === "G5kng7pMtjQUJNC73KjFT4iBgD32vdt5zMgkstkBjSUE" &&
+    (g.id > 4 ? verifiedKey===fingerprint(g) : g.config.state === "G5kng7pMtjQUJNC73KjFT4iBgD32vdt5zMgkstkBjSUE" &&
     g.config.sponsor === "8VYRE5Rq5PmErgVtu8QPNmovADJchCv6pRrYnK9BQ1Yx" &&
     g.config.origin === 482866784 &&
     g.config.init ===
-      "53GC2iJrgkcgXTqY49vPRaPVtPSBHBxAcEHfJyLyg6BZwMniYuAiywLymphHNtTXcBn7gLshgXYmdXQ2DXDvQP9s"
+      "53GC2iJrgkcgXTqY49vPRaPVtPSBHBxAcEHfJyLyg6BZwMniYuAiywLymphHNtTXcBn7gLshgXYmdXQ2DXDvQP9s")
   );
 }
 export function permitted(g, p) {
@@ -219,7 +229,7 @@ function rememberAccount(session) {
 }
 async function connectAccount(g, feedback) {
   if (connecting) return null;
-  if (securityStop || !verifiedDeployment(g)) {
+  if (securityStop || !(await authorizeDeployment(g))) {
     feedback(
       securityStop
         ? "Wallet security warning. Connection stopped."
@@ -349,7 +359,7 @@ export function mountWallet(g, feedback) {
 
 export async function wallet(g, p, feedback) {
   if (localStorage.getItem(key)) return receipt(feedback);
-  if (securityStop || !permitted(g, p)) {
+  if (securityStop || !(await authorizeDeployment(g)) || !permitted(g, p)) {
     feedback(
       securityStop
         ? "Wallet security warning. Connection stopped."
@@ -416,7 +426,7 @@ export async function wallet(g, p, feedback) {
           stat("Account", esc(p.actor)) +
           stat("Network", esc(networkLabel(g.network))) +
           stat("Program", esc(g.config.program)) +
-          stat("Generation", g.id) +
+          stat("Generation", generationNumber(g)) +
           stat("Region", p.x + ", " + p.y + " · " + p.size + " × " + p.size) +
           stat("Live cells", p.preview) +
           (sponsor
@@ -449,7 +459,7 @@ export async function wallet(g, p, feedback) {
       sponsor,
       actor: p.actor,
       blockhash: fresh.blockhash,
-      generation: g.id,
+      generation: g.config.wireGeneration ?? g.id,
       seq: p.seq,
       x: p.x,
       y: p.y,
@@ -551,6 +561,8 @@ export async function wallet(g, p, feedback) {
 function walletFailure(phase, error, name) {
   const reason = error?.message,
     code = Number(error?.code);
+  if (phase === "sign" && /insufficient (?:funds|sol|balance|lamports)|not enough (?:funds|sol|lamports)|余额不足|SOL不足/i.test(reason || ""))
+    return name + " declined the sponsored transaction during its balance check. Do not deposit funds to retry. Contact wallet support.";
   if (reason === "changed")
     return "Wallet account changed. Reconnect to review the cut.";
   if (reason === "payer")

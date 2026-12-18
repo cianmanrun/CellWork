@@ -1,0 +1,61 @@
+name: Study finalized extinctions
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cellwork-studies
+  cancel-in-progress: false
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node tools/collect.js
+        env:
+          SOLANA_RPC: https://api.mainnet-beta.solana.com
+      - id: flag
+        name: Collect verified research files
+        run: |
+          if [ -n "$(git status --porcelain -- public/archive/)" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.flag.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: research
+          path: public/archive/
+          retention-days: 2
+    outputs:
+      changed: ${{ steps.flag.outputs.changed }}
+  publish:
+    needs: analyze
+    if: needs.analyze.outputs.changed == 'true'
+    permissions:
+      contents: write
+      actions: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: research
+          path: public/archive/
+      - run: |
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- public/archive/
+          git diff --cached --quiet && exit 0
+          git commit -m 'Archive a verified extinction and candidate study'
+          git push origin HEAD:main
+          gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

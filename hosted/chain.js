@@ -62,6 +62,22 @@ export async function activate(tx, previous, plan, sha, model) {
     synced: false,
   };
   await verifyAnchor(g);
+  if (p.wireGeneration) {
+    const raw = await rpc("getTransaction", p.init, {
+      encoding: "base64",
+      commitment: "finalized",
+      maxSupportedTransactionVersion: 0,
+    });
+    if (
+      !raw?.meta ||
+      raw.meta.err ||
+      raw.slot !== p.origin ||
+      raw.transaction[1] !== "base64"
+    )
+      throw Error("Missing proof");
+    g.config.proof = raw.transaction[0];
+    await proveSuccessor(g);
+  }
   await sync(g, []);
   const time = await rpc("getBlockTime", p.origin);
   if (!Number.isSafeInteger(time) || time <= 0) throw Error("clock");
@@ -312,4 +328,100 @@ export async function operate({
   if (resume) data.snapshot = snapshot(a, r);
   if (previous && (resume || from < events.length)) data.before = previous;
   return { data };
+}
+
+import { proveSuccessor } from "./runtime/succession-proof.js";
+export function runningPlan(base, g) {
+  if (!base || g.id <= base.generation) return base;
+  const {
+    state,
+    origin,
+    init,
+    researchActor,
+    wireGeneration,
+    program,
+    sponsor,
+  } = g.config;
+  if (
+    base.generation !== 4 ||
+    g.network !== "mainnet-beta" ||
+    g.model !== base.model ||
+    program !== base.program ||
+    sponsor !== base.sponsor ||
+    wireGeneration !== g.id - 3 ||
+    !Number.isSafeInteger(origin) ||
+    origin <= base.origin ||
+    !g.config.proof
+  )
+    throw Error("invalid successor");
+  return {
+    ...base,
+    generation: g.id,
+    wireGeneration,
+    state,
+    origin,
+    init,
+    ...(researchActor ? { researchActor } : {}),
+  };
+}
+export async function rotate(db, base, body) {
+  if (
+    !base ||
+    base.generation !== 4 ||
+    base.model !== "cw5" ||
+    !remoteEnabled()
+  )
+    throw Error("unsupported release");
+  return db.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(41377183)`;
+    const [{ summary: g }] =
+      await tx`select summary from cellwork.runs order by id desc limit 1 for update`;
+    const prior = runningPlan(base, g);
+    if (g.id === body.previous + 1 && prior.init === body.init) return prior;
+    if (
+      g.network !== "mainnet-beta" ||
+      g.id !== body.previous ||
+      g.id < 4 ||
+      g.reason !== "extinct" ||
+      !g.synced ||
+      g.stop !== g.step ||
+      g.live !== 0 ||
+      !Number.isSafeInteger(g.stop) ||
+      g.config.state !== prior.state ||
+      g.model !== base.model ||
+      !Number.isSafeInteger(body.origin) ||
+      body.origin <= prior.origin + g.stop - 1 ||
+      decode(body.init).length !== 64
+    )
+      throw Error("not ready");
+    pub(body.state);
+    if (body.researchActor) pub(body.researchActor);
+    const plan = {
+      ...base,
+      generation: g.id + 1,
+      wireGeneration: g.id - 2,
+      origin: body.origin,
+      init: body.init,
+      state: body.state,
+      ...(body.researchActor ? { researchActor: body.researchActor } : {}),
+    };
+    if (
+      new Set([
+        plan.program,
+        plan.state,
+        plan.sponsor,
+        prior.state,
+        plan.researchActor,
+      ]).size !== 5
+    )
+      throw Error("duplicate");
+    if (
+      (
+        await tx`select 1 from cellwork.runs where summary->'config'->>'state'=${plan.state} limit 1`
+      ).length
+    )
+      throw Error("reused state");
+    await activate(tx, g.id, plan, g.sha, plan.model);
+    return plan;
+  });
 }

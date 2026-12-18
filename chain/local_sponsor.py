@@ -32,7 +32,7 @@ def reconstruct(chain, job):
     check(all(type(n) is int for n in (x,y,size,seq,generation)) and
           generation == chain["generation"] and 1 <= seq <= 100000 and size in (4,8,16)
           and 0 <= x <= 160-size and 0 <= y <= 96-size, "Invalid erase")
-    ix = Instruction(program, struct.pack("<QQBBB5x",generation,seq,x,y,size),
+    ix = Instruction(program, struct.pack("<QQBBB5x",chain.get("wireGeneration",generation),seq,x,y,size),
                      [AccountMeta(state,False,True), AccountMeta(actor,True,False)])
     msg = Message.new_with_blockhash([ix], payer, Hash.from_string(job["blockhash"]))
     raw = base64.b64decode(job["raw"], validate=True)
@@ -68,7 +68,7 @@ def approve_erase(chain, job, payer, db, guard, call=r.rpc, network=r.sol.GENESI
     check(deployed <= chain["origin"], "Program changed")
     state = call("getAccountInfo",chain["state"],{"encoding":"base64",**OPT})["value"]
     check(state and state["owner"] == chain["program"] and
-          base64.b64decode(state["data"][0]) == struct.pack("<QQ",chain["generation"],job["seq"]-1),
+          base64.b64decode(state["data"][0]) == struct.pack("<QQ",chain.get("wireGeneration",chain["generation"]),job["seq"]-1),
           "Wrong state")
     encode = lambda x: base64.b64encode(bytes(x)).decode()
     check(call("getFeeForMessage",encode(msg),OPT)["value"] == FEE, "Fee changed")
@@ -125,7 +125,7 @@ class ReadRPC:
                 self.stop.wait(0.4 * (2 ** attempt))
 
 
-def serve(payer, chain, home, stop, log):
+def serve(payer, chain, home, stop, log, across=False, research=False):
     record = r.read("record.json")
     expected = dict(model="cw5",generation=record["generation"],program=record["program"],
                     state=record["state"],origin=record["origin"],init=record["init"],sponsor=str(payer.pubkey()))
@@ -145,25 +145,70 @@ def serve(payer, chain, home, stop, log):
                              timeout=(3, 12 if data["operation"] == "submit" else 4))
         check(res.status_code == 200, "Waiting for hosted activation or RPC")
         return res.json()
+    def read(path):
+        res = transport.get(URL[:-5]+path, allow_redirects=False, timeout=(4,16))
+        check(res.status_code==200,"Cannot sync the public experiment")
+        return res.json()
+    def post(path,data):
+        res=transport.post(URL[:-5]+path, json=data, allow_redirects=False,timeout=(4,15),
+                           headers={"Origin":"https://cianmanrun.github.io"})
+        check(res.status_code==200,"No research slot. Public erases take priority.")
+        return res.json()
+    live=chain
+    last_sync=0
+    if across:
+        from rotation import tables,known,next_state,probe
+        from solders.keypair import Keypair
+        import hashlib
+        tables(db)
+        # Separate, reproducible, unfunded identity. Never issue a key to the server.
+        actor = Keypair.from_seed(hashlib.sha256(b"CellWork/research/v1"+bytes(payer)[:32]).digest()) if research else None
+        log("Cross-generation session. CW1 only. No new Bitcoin inscription.")
+    last_probe=-100
     last = None
     try:
         while not stop.is_set():
             guard()
             try:
                 stage = "Fetch"
-                job = relay({"operation":"next"})["job"]
+                if across and time.monotonic()-last_sync>12:
+                    stage="Generation check"
+                    g=read("health")
+                    status=relay({"operation":"status"})
+                    live=status["plan"]
+                    check(known(db,chain,live) and live["generation"]==g["id"] and
+                          g["config"]["state"]==live["state"] and live["origin"]>=chain["origin"],
+                          "Unknown generation or stale response")
+                    if g["stop"] is not None:
+                        stage="Succession"
+                        if last!=stage: log("Verifying extinction before creating the next state.")
+                        last=stage
+                        new=next_state(db,live,payer,actor,guard,read,relay)
+                        if new: log("Generation "+str(new["wireGeneration"])+" active. Initialization "+new["init"])
+                        stop.wait(4)
+                        continue
+                    last_sync=time.monotonic()
+                generation=live["generation"]
+                job = relay({"operation":"next","generation":generation})["job"]
+                if not job and across and research and time.monotonic()-last_probe>40:
+                    last_probe=time.monotonic()
+                    stage="Research"
+                    probe(db,live,actor,g,read,post,guard)
                 if job:
+                    if live.get("researchActor")==job["actor"]:
+                        check(across and research and actor is not None and str(actor.pubkey())==job["actor"],
+                              "Research was not approved")
                     stage = "Verification"
                     call.method = None
                     log("Checking signed erase " + str(job["seq"]))
-                    paid = approve_erase(chain,job,payer,db,guard,call)
+                    paid = approve_erase(live,job,payer,db,guard,call)
                     stage = "Receipt submission"
                     guard()
-                    response = relay({"operation":"submit",**paid})
+                    response = relay({"operation":"submit","generation":generation,**paid})
                     note = "Submitted erase "+str(job["seq"])+": "+response["sig"]
                 else: note = "Sponsorship active. Waiting for signed erases."
                 pause = 2 if job else 4
-            except (requests.RequestException, KeyError, ValueError, TypeError) as exc:
+            except (requests.RequestException, KeyError, ValueError, TypeError, sqlite3.IntegrityError) as exc:
                 if stage == "Verification" and call.method:
                     stage = call.method
                 detail = str(exc)[:100] if type(exc) is ValueError else type(exc).__name__

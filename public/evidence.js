@@ -13,7 +13,7 @@ export async function verifyCut(g, event, result) {
     !meta ||
     meta.err !== null ||
     slot !== event.slot ||
-    event.generation !== g.id ||
+    event.generation !== (g.config.wireGeneration ?? g.id) ||
     slot - origin + 1 !== event.step ||
     transaction?.[1] !== "base64" ||
     !sponsor
@@ -28,7 +28,7 @@ export async function verifyCut(g, event, result) {
     sponsor,
     blockhash,
     actor: event.actor,
-    generation: g.id,
+    generation: (g.config.wireGeneration ?? g.id),
     seq: event.seq,
     x: event.x,
     y: event.y,

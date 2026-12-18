@@ -98,13 +98,22 @@ export async function verifyAnchor(g, call = rpc) {
     throw Error("unsigned state or no commitment");
   const e = unpack(start.data);
   if (
-    e.generation !== g.id ||
+    (g.config.wireGeneration != null &&
+      (g.id <= 4 ||
+        g.config.wireGeneration !== g.id - 3 ||
+        keys[0] !== g.config.sponsor ||
+        keys[1] !== state ||
+        header.numRequiredSignatures !== 2 ||
+        ix.length !== 3 ||
+        start.accounts[1] !== 0)) ||
+    e.generation !== (g.config.wireGeneration ?? g.id) ||
     e.seq ||
     e.x ||
     e.y ||
     e.size ||
     Buffer.from(decode(memo.data)).toString() !==
-      manifestText(g.model, g.id, g.network)
+      manifestText(g.model, g.config.wireGeneration ?? g.id, g.network) +
+        (g.config.researchActor ? ":research:" + g.config.researchActor : "")
   )
     throw Error("release mismatch");
   return true;

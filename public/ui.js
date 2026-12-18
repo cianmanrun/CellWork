@@ -22,14 +22,14 @@ export const bitcoinBlock = (id) =>
 const base = pages ? new URL(".", import.meta.url).pathname.slice(0, -1) : "";
 export function site(url) {
   if (!pages || !url.startsWith("/")) return url;
-  const dynamic = url.match(/^\/generations\/(\d+)(\/replay)?(\?.*)?$/);
+  const dynamic = url.match(/^\/generations\/(\d+)(\/replay)?([?#].*)?$/);
   if (dynamic)
     return (
       base +
       (dynamic[2] ? "/replay/" : "/generations/") +
       "?run=" +
       dynamic[1] +
-      (dynamic[3] ? "&" + dynamic[3].slice(1) : "")
+      (dynamic[3] ? dynamic[3].replace(/^\?/, "&") : "")
     );
   const route = url.replace(
     /^\/(training|live|models|methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
@@ -334,6 +334,9 @@ export const stepText = (n) => "Step " + fmt(n) + "";
 // Bitcoin release numbers are public labels, independent of immutable
 // model keys, filenames, hashes and the Solana generation counter.
 // Keep the archived shape study verifiable without rendering it.
+// Three pre-mainnet records precede the public experiment. Never renumber signed bytes.
+export const generationNumber = g => g.network === "mainnet-beta" && g.id >= 4 ? g.id-3 : g.id;
+export const generationLabel = g => "Generation " + generationNumber(g);
 export const visualModel = (id) => id !== "cw4";
 export function archivedStudy() {
   main(
@@ -393,7 +396,7 @@ function sameCounts(events, hits) {
 export async function checked(g, m, fast = false, progress = null) {
   if (
     g.count !== g.events.length ||
-    g.events.some((e) => e.generation !== g.id)
+    g.events.some((e) => e.generation !== (g.config?.wireGeneration ?? g.id))
   )
     throw Error("gap");
   const r = await compute(

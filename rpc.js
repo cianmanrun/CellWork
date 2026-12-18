@@ -58,7 +58,7 @@ export async function sync(g, events, call = rpc) {
   const data = Buffer.from(value.data[0], "base64");
   if (
     data.length !== 16 ||
-    Number(data.readBigUInt64LE()) !== g.id ||
+    Number(data.readBigUInt64LE()) !== (g.config.wireGeneration ?? g.id) ||
     context.slot < origin
   )
     throw Error("generation");
@@ -101,7 +101,7 @@ export async function sync(g, events, call = rpc) {
           continue;
         const e = unpack(ix.data);
         if (!e.seq || e.seq <= events.length) continue;
-        if (e.generation !== g.id || !valid(e) || e.seq > n)
+        if (e.generation !== (g.config.wireGeneration ?? g.id) || !valid(e) || e.seq > n)
           throw Error("malformed");
         found.set(e.seq, {
           ...e,
@@ -128,7 +128,7 @@ export async function quote(g, p) {
     ...g.config,
     sponsor: g.config.sponsor,
     blockhash,
-    generation: g.id,
+    generation: (g.config.wireGeneration ?? g.id),
   });
   const fee = (
     await rpc("getFeeForMessage", Buffer.from(msg).toString("base64"), {
@@ -141,7 +141,7 @@ export async function quote(g, p) {
 export async function submit(g, p) {
   if (g.config.sponsor) throw Error("sponsor required");
   const raw = Buffer.from(p.raw, "base64"),
-    msg = message({ ...p, ...g.config, sponsor: undefined, generation: g.id });
+    msg = message({ ...p, ...g.config, sponsor: undefined, generation: (g.config.wireGeneration ?? g.id) });
   const sig = await verifySigned(raw, msg, p.actor);
   if (
     (await rpc("sendTransaction", p.raw, {

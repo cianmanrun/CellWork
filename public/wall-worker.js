@@ -1,3 +1,4 @@
+import { horizon, pack, region } from "./clip.js";
 import { Run, digest, indices, validate } from "./engine.js";
 
 // These checkpoints accelerate viewing only. Verify always starts at the seed.
@@ -35,10 +36,11 @@ export async function excerpt(model, g, e, start) {
   const cells = indices(e).filter((i) => r.c.s[i]);
   if (r.c.step !== e.step || !r.c.live || cells.length !== e.removed)
     throw Error("mismatch");
-  const frames = [];
+  const frames = [],
+    box = region(e);
   function take() {
     frames.push({
-      s: r.c.s.slice(),
+      s: pack(r.c.s, box),
       step: r.c.step,
       filled: cells.filter((i) => r.c.s[i]).length,
     });
@@ -54,7 +56,7 @@ export async function excerpt(model, g, e, start) {
     h &&
     end === null &&
     r.c.live &&
-    r.c.step < Math.min(g.step, e.step + 32)
+    r.c.step < Math.min(g.step, e.step + horizon)
   ) {
     r.advance(g.events, r.c.step + 1);
     take();
@@ -63,12 +65,13 @@ export async function excerpt(model, g, e, start) {
   return {
     frames,
     end,
+    limited: !!h && end === null && !!r.c.live && r.c.step < g.step,
     ongoing:
       !!h &&
       end === null &&
       !!r.c.live &&
       g.stop === null &&
-      r.c.step < e.step + 32,
+      r.c.step < e.step + horizon,
   };
 }
 if (typeof self !== "undefined")

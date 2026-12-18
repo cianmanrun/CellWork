@@ -243,7 +243,9 @@ export function render(
 ) {
   const ctx = canvas.getContext("2d"),
     n = W * H,
-    active = s.length >= n * 3;
+    stride = crop?.packed ? crop.width * crop.height : n,
+    active = s.length >= stride * 3;
+  let pixel = 0;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   if (crop) ctx.translate(-crop.x * 10, -crop.y * 10);
@@ -253,7 +255,8 @@ export function render(
     i++
   ) {
     if (crop && (i % W < crop.x || i % W >= crop.x + crop.width)) continue;
-    const value = s[i];
+    const at = crop?.packed ? pixel++ : i,
+      value = s[at];
     if (layer >= 0) {
       const magnitude = s[i + layer * n];
       if (magnitude) {
@@ -268,8 +271,8 @@ export function render(
       continue;
     }
     if (diff ? !differsAt(s, diff, i, n) : !value) continue;
-    const pulse = active ? s[i + n] : 0,
-      rest = active ? s[i + 2 * n] : 0;
+    const pulse = active ? s[at + stride] : 0,
+      rest = active ? s[at + 2 * stride] : 0;
     const brightness = Math.min(
       255,
       Math.max(5, Math.floor(38 + value * 0.46 + pulse * 0.67 - rest * 0.16)),

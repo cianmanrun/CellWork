@@ -9,6 +9,7 @@ import {
   get,
   load,
   link,
+  site,
   main,
   render,
   q,
@@ -16,9 +17,10 @@ import {
   networkLabel,
 } from "./ui.js";
 import { elapsed } from "./clock.js";
-import { outcome, shortAddress } from "./attribution.js";
+import { shortAddress } from "./attribution.js";
 import { explorer } from "./records.js";
-import { validate, W, H } from "./engine.js";
+import { region, speed, statusFor, horizon } from "./clip.js";
+import { validate } from "./engine.js";
 
 const ROWS = 4;
 const reduce = matchMedia("(prefers-reduced-motion: reduce)");
@@ -34,12 +36,12 @@ const block = (g, e) => {
           : "Guest";
   const el = document.createElement("article");
   el.dataset.seq = e.seq;
-  el.innerHTML = `<div class="cutline"><strong>${g.network === "mainnet-beta" ? '<span class="run-tag">Gen ' + (g.id - 3) + "</span> · " : ""}${label(e.seq)}</strong><span title="${esc(e.actor || "Anonymous participant")}">${esc(who)}</span><time>${g.network === "mainnet-beta" ? "Slot " + fmt(e.slot) : time.slice(11, 19) + " UTC"}</time></div>
+  el.innerHTML = `<div class="cutline"><strong>${g.network === "mainnet-beta" ? '<span class="run-tag">Gen ' + (g.id - 3) + "</span> · " : ""}${label(e.seq)}</strong><span title="${esc(e.actor || "Anonymous participant")}">${esc(who)}</span></div><div class="cutline geometry"><span title="x ${e.x}, y ${e.y}">${e.size} × ${e.size} px</span><time>${g.network === "mainnet-beta" ? "Slot " + fmt(e.slot) : time.slice(11, 19) + " UTC"}</time></div>
  <div class="wall-scope"><canvas width="480" height="300" role="img" aria-label="Enlarged cut ${e.seq} at x ${e.x}, y ${e.y}"></canvas>
  <span class="phase">Reconstructing…</span><span class="frame"></span></div>
  <div class="cutline result"><strong>${e.removed ? "−" : ""}${fmt(e.removed)} cells</strong><span class="outcome">Checking…</span></div>
  <div class="wall-transport"><button class="play" disabled>Play</button><input type="range" disabled min="0" max="1" value="0" aria-label="Scrub cut ${e.seq}"></div>
- <div class="cutline details"><span title="x ${e.x}, y ${e.y}">${e.size} × ${e.size} px</span>
+ <div class="cutline details">${link("/live?compare=" + g.id + "." + e.seq, "Compare")}
  ${link("/generations/" + g.id + "/replay?step=" + e.step + "&event=" + e.seq, "Full replay")}${link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}</div>`;
   return el;
 };
@@ -47,12 +49,7 @@ function player(el, e, hold) {
   const canvas = el.querySelector("canvas"),
     range = el.querySelector("input"),
     btn = el.querySelector(".play");
-  const crop = {
-    x: clip(e.x + e.size / 2 - 24, W - 48),
-    y: clip(e.y + e.size / 2 - 15, H - 30),
-    width: 48,
-    height: 30,
-  };
+  const crop = { ...region(e), packed: true };
   let frames = [],
     index = 0,
     timer = 0,
@@ -83,7 +80,10 @@ function player(el, e, hold) {
   function play(n) {
     stop();
     if (n < frames.length - 1)
-      timer = setTimeout(() => play(n + 1), n < 2 ? 760 : 310);
+      timer = setTimeout(
+        () => play(n + 1),
+        n < 2 ? 760 : n < 6 ? 230 : speed(frames.length),
+      );
     paint(n);
   }
   function start() {
@@ -123,11 +123,7 @@ function player(el, e, hold) {
       frames = result.frames;
       range.max = frames.length - 1;
       btn.disabled = range.disabled = false;
-      const end = result.end;
-      const unfinished = end === null && e.removed && g.step > e.step + 32;
-      el.querySelector(".outcome").textContent = unfinished
-        ? "Open at +32"
-        : outcome(e, { end }, g);
+      el.querySelector(".outcome").textContent = statusFor(e, result, g);
       if (first) {
         ready = true;
         paint(0);
@@ -141,14 +137,18 @@ function player(el, e, hold) {
   };
 }
 export async function live() {
+  if (q.has("compare") && !isStatic) {
+    const { compare } = await import("./compare.js");
+    return compare();
+  }
   main(`<section id="wall"><div class="wall-head"><div><h1>Cut replays</h1>
- <p>Replay each cut in slow motion and see which cells grew back.</p></div>
- <div class="wall-controls"><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
+ <p>Watch each cut step by step and see which cells grew back.</p></div>
+ <div class="wall-controls"><a id="open-compare" hidden>Compare cuts</a><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
  <div class="wall-bar"><span id="wall-status" role="status">Reading the journal…</span><span id="wall-page"></span></div>
  <button id="pending" hidden></button><div id="wall-grid"></div>
  <div class="wall-bottom"><span id="wall-total"></span><div id="wall-pages" hidden><button id="wall-prev">Previous</button><button id="wall-next">Next</button></div></div>
- <div class="wall-note"><h2>How to read a replay</h2><p>The dashed square marks the eraser. Each replay slows down the exact model steps around a cut. Drag the timeline to compare the cells just before and after impact.</p>
- <p>A wound counts as healed when at least 90% of the erased sites are alive for three consecutive steps. Another cut across the wound interrupts that measurement. Each replay shows up to 32 steps after impact. Full replay opens the entire colony. Verify reruns the journal from one cell.</p>
+ <div class="wall-note"><h2>How to read a replay</h2><p>The dashed square marks the eraser. Each replay reconstructs the original model steps around a cut. Drag the timeline to compare the cells just before and after impact.</p>
+ <p>A wound counts as healed when at least 90% of the erased sites are alive for three consecutive steps. Another cut across the wound interrupts that measurement. Long replays speed up after the first few steps. Scrub to inspect any step up to +${fmt(horizon)}. An open cut at that limit has no final result in this view. Full replay opens the entire colony. Verify reruns the journal from one cell.</p>
  <p>${link("/", "Return to the experiment")} · ${link("/methods", "How it works")}</p></div></section>`);
   const status = $("#wall-status"),
     grid = $("#wall-grid"),
@@ -219,6 +219,11 @@ export async function live() {
       : n + " new cut" + (n === 1 ? "" : "s") + " · Show latest";
     follow.textContent = page > 1 || paused ? "Show latest" : "Pause updates";
     const network = networkLabel(g.network);
+    const compare = $("#open-compare");
+    compare.hidden = total < 2;
+    compare.href = site(
+      "/live?compare=" + (manual ? g.id + "." + g.count : "pair"),
+    );
     status.textContent = [
       g.stop !== null
         ? "Archived"
@@ -228,7 +233,6 @@ export async function live() {
             ? "Updates paused"
             : "Checking for new cuts",
       network,
-      ...(total ? ["Slow replay"] : []),
     ].join(" · ");
     $("#wall-page").hidden = pages === 1;
     $(".wall-bottom").hidden = total === 0;
@@ -505,10 +509,11 @@ export async function live() {
     // Keep the first visible record on screen across breakpoint changes.
     page = Math.floor(((page - 1) * pageSize) / next) + 1;
     pageSize = next;
-    if (g) show().catch(() => {
-      status.textContent = "Disconnected · Retrying automatically";
-      refresh = true;
-    });
+    if (g)
+      show().catch(() => {
+        status.textContent = "Disconnected · Retrying automatically";
+        refresh = true;
+      });
   });
   layout.observe(grid);
   document.addEventListener("visibilitychange", () => {

@@ -25,7 +25,9 @@ with sync_playwright() as pw:
         assert 'inscribed a self-healing neural network' in p.inner_text('.mission')
         assert 'heart' not in p.inner_text('.opening').lower()
         assert not p.locator('.origin-link').count()
-        assert 'CW5' in p.inner_text('.record')
+        assert 'CW1' in p.inner_text('.record')
+        assert '0 SOL' in p.inner_text('#fig')
+        assert p.get_by_role('link', name='Verify Bitcoin inscription',exact=True).get_attribute('href')=='/CellWork/verify/?model=cw5'
         assert not p.locator('.context a[href*="?local"]').count()
         print(width,p.inner_text('#position'),p.inner_text('#live'),p.inner_text('#damage'))
         return p
@@ -42,7 +44,13 @@ with sync_playwright() as pw:
             if path.startswith("live"):expect(client.locator("#wall-status")).to_contain_text("Solana mainnet",timeout=25000)
             if path.startswith("models"):expect(client.locator("#specimen-cw5")).to_be_visible(timeout=20000)
             if path.startswith("generations"):expect(client.locator("#records")).to_contain_text("Solana mainnet",timeout=25000)
+            if path.startswith("training"):expect(client.locator("#epoch")).to_be_visible(timeout=25000)
+            if path.startswith("methods"):expect(client.locator("#lab")).to_be_visible(timeout=25000)
+            if path.startswith("privacy"):expect(client.locator("h1")).to_have_text("Privacy")
             visible=client.inner_text("main")
+            assert "CW5" not in visible and "experiment is paused" not in visible,path
+            if path.startswith(("models","training","verify","generations")):assert "CW1" in visible,path
+            client.screenshot(path=out/f"{path.split('/')[0]}-{client.viewport_size['width']}.png")
             assert not any(t in visible.lower() for t in ["test network","devnet","mainnet-beta","sandbox","not inscribed","the proposed bitcoin"]),path
             assert client.evaluate("document.documentElement.scrollWidth<=innerWidth"),path
             print(client.viewport_size["width"],path,"PASS",flush=True)

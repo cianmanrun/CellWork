@@ -25,16 +25,19 @@ with sync_playwright() as pw:
         p.evaluate("""async()=>{
           const {wallet}=await import('/wallet.js');
           window.calls=0;window.last="";
-          const options=['Backpack','Phantom','Solflare','Coinbase Wallet','Trust Wallet','Exodus','Ledger','Brave Wallet','Glow','Coin98','MathWallet','TokenPocket','Torus','SafePal'];
+          const options=['Backpack',innerWidth===1440?'Zerion':innerWidth===390?'Zerion Wallet':'Zerion Wallet (Solana)','Phantom','Solflare','Coinbase Wallet','Trust Wallet','Exodus','Ledger','Brave Wallet','Glow','Coin98','MathWallet','TokenPocket','Torus','SafePal'];
           const providers=options.map(name=>({name,chains:['solana:mainnet'],features:{
             'standard:connect':{connect:async()=>{window.calls++;throw Error("Blocked due to suspicious activity")}},
             'solana:signTransaction':{signTransaction:async()=>{throw Error('Unexpected signing')}}}}));
           dispatchEvent(new CustomEvent("wallet-standard:register-wallet",{detail:api=>api.register(...providers)}));
-          window.openPicker=()=>{wallet({network:'mainnet-beta'},{},s=>window.last=s);};
+          window.openPicker=()=>{wallet({network:'mainnet-beta',config:{sponsor:'fixture'}},{},s=>window.last=s);};
           openPicker();
         }""")
-        p.wait_for_function("document.querySelectorAll('.wallet-icon img').length===14 && [...document.querySelectorAll('.wallet-icon img')].every(i=>i.naturalWidth>0)")
+        p.wait_for_function("document.querySelectorAll('.wallet-icon img').length===15 && [...document.querySelectorAll('.wallet-icon img')].every(i=>i.naturalWidth>0)")
         assert p.evaluate("calls===0 && document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")
+        assert p.locator("#choice1 img").get_attribute("src").endswith("/brand/wallets/zerion.png")
+        assert p.locator("#choice1 img").evaluate("i=>i.naturalWidth")==176
+        expect(p.locator(".fee-note")).to_contain_text("You pay 0 SOL")
         p.screenshot(path=out/f"wallet-{width}.png")
         p.keyboard.press("Escape")
         expect(p.locator("dialog")).to_have_count(0)
@@ -45,7 +48,69 @@ with sync_playwright() as pw:
         p.evaluate("openPicker()")
         assert p.evaluate("calls===1 && !document.querySelector('dialog')")
         assert not errors,errors
-        print(width,"14 icon fallbacks, cancellation, blocked origin and retry suppression passed",flush=True)
+        print(width,"15 icon fallbacks, cancellation, blocked origin and retry suppression passed",flush=True)
         p.close()
+    # No network transport or wallet extension. Check failures at each boundary
+    # and verify the sponsor and participant positions in the actual wire bytes.
+    p=b.new_page(viewport={"width":390,"height":850})
+    p.set_default_timeout(5000)
+    p.goto(origin+"/")
+    p.evaluate("""async()=>{
+      const {wallet}=await import('/wallet.js'), {encode}=await import('/wire.js');
+      const key=n=>encode(new Uint8Array(32).fill(n));
+      const account={address:key(2),chains:['solana:mainnet'],features:['solana:signTransaction']};
+      const config={program:key(4),state:key(3),sponsor:key(1)};
+      const provider={name:'Phantom',accounts:[account],chains:account.chains,features:{
+        'standard:connect':{connect:async()=>{
+          if(mode==='cancel') throw {code:4001};
+          if(mode==='disconnected') throw {code:4900};
+          if(mode==='timeout') return new Promise(()=>{});
+          return {accounts:[account]};
+        }},
+        'solana:signTransaction':{signTransaction:async({transaction:t})=>{
+          window.signed++;
+          window.payerChecked=t[0]===2 && t[129]===2 && t[130]===1 &&
+             encode(t.slice(133,165))===key(1) && encode(t.slice(165,197))===key(2);
+          if(mode==='tamper')return [{signedTransaction:t.slice(1)}];
+          throw {code:4001};
+        }}
+      }};
+      const delay=window.setTimeout;
+      window.setTimeout=(f,t,...args)=>delay(f,t===60000?150:t,...args);
+      dispatchEvent(new CustomEvent('wallet-standard:register-wallet',{detail:api=>api.register(provider)}));
+      window.fetch=async url=>{
+        if(url!=='/api/quote'){window.sent++;throw Error('no transport')}
+        if(mode==='offline')throw TypeError('unavailable');
+        if(mode==='denied')return Response.json({error:'Sponsorship unavailable'},{status:409});
+        if(mode==='changed')provider.accounts=[];
+        return Response.json({fee:mode==='fee' && quotes++?20000:10000,blockhash:key(5)});
+      };
+      window.startTest=m=>{
+        Object.assign(window,{mode:m,quotes:0,last:'',signed:0,sent:0,done:false,payerChecked:false});
+        provider.accounts=[account];
+        wallet({network:'mainnet-beta',config,id:4},{x:10,y:10,seq:1,size:8,preview:64},v=>window.last=v)
+          .finally(()=>window.done=true);
+      }
+    }""")
+    for case,reason in [
+        ("cancel","connection declined"),("disconnected","disconnected"),
+        ("timeout","connection timed out"),("changed","account changed"),
+        ("offline","refresh the network fee"),("denied","sponsorship is unavailable"),
+        ("fee","fee changed"),("sign","signature declined"),("tamper","could not be verified")
+    ]:
+        p.evaluate("m=>startTest(m)",case)
+        p.locator("#choice0").click()
+        if case in ("fee","sign","tamper"):
+            expect(p.locator(".wallet-approve")).to_be_visible()
+            expect(p.locator(".fee-note")).to_contain_text("You pay 0 SOL")
+            expect(p.locator("dialog")).to_contain_text("0.00001 SOL")
+            if case=="sign":p.screenshot(path=out/"wallet-fees.png")
+            p.locator(".wallet-approve").click()
+        p.wait_for_function("window.done")
+        assert reason in p.evaluate("last"),(case,p.evaluate("last"))
+        assert p.evaluate("sent===0 && !localStorage.getItem('cellwork-pending')")
+        assert p.evaluate("signed===1 && payerChecked" if case in ("sign","tamper") else "signed===0")
+        print(case,"PASS",flush=True)
+    p.close()
     b.close()
 server.shutdown()

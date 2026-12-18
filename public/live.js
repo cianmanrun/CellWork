@@ -1,5 +1,6 @@
 import {
   $,
+  modelText,
   fmt,
   dt,
   esc,
@@ -316,7 +317,7 @@ export async function live() {
       const opts = runs
         .map(
           (r) =>
-            `<option value="${Number(r.id)}">Generation ${Number(r.id)} · ${esc(r.model.toUpperCase())}</option>`,
+            `<option value="${Number(r.id)}">Generation ${Number(r.id)} · ${esc(modelText(r.model))}</option>`,
         )
         .join("");
       if (select.innerHTML !== opts) select.innerHTML = opts;

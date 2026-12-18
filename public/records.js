@@ -1,5 +1,6 @@
 import {
   $,
+  modelText,
   all,
   networkLabel,
   hosted,
@@ -81,7 +82,7 @@ export function mountRecords(url) {
       (item) => item.sourceDigest === g.digest,
     )) {
       for (const input of item.inputs || [])
-        contributions.set(input.seq, item.id.toUpperCase());
+        contributions.set(input.seq, modelText(item.id));
     }
   }
   manifest()
@@ -157,7 +158,7 @@ export function mountRecords(url) {
         : "Generation " +
           g.id +
           " · " +
-          g.model.toUpperCase() +
+          modelText(g.model) +
           " · " +
           networkLabel(g.network);
     $("#cut-info").textContent = notes;
@@ -254,7 +255,7 @@ const names = {
 };
 const blurbs = {
   cw1: "One cell passes energy to its neighbors. This is the baseline for every later comparison.",
-  cw2: "Training adds two damaged states from CW1 to test how cells repair a wound.",
+  cw2: "Training adds two damaged states from Lab 1 to test how cells repair a wound.",
   cw3: "Energy, excitation and rest interact. A gap can close even when the colony has lost its energy source.",
   cw5: "A second trained network controls regrowth. Energy arrives from different directions, and repeated cuts leave stress in surviving tissue.",
   cw4: "An archived experiment with two extra channels for distance from the seed and a learned growth boundary.",
@@ -274,9 +275,9 @@ export async function library() {
   main(
     title(
       "Models",
-      "A model defines the rules. A generation is one run of those rules. Each specimen below grows from one cell for 100 steps without a cut.",
+      "CW1 is the first CellWork model inscribed on Bitcoin. A generation is one run of a model. The image shows how the colony grows from one cell over 100 steps without a cut.",
     ) +
-      `<div class="library-tools">${link("/training", "CW5 training record")}<span>${list.filter(registered).length} Bitcoin inscription${list.filter(registered).length === 1 ? "" : "s"}</span><label>Show <select id="models-filter"><option value="all">All models</option><option value="btc">Inscribed</option><option value="open">Not inscribed</option></select></label></div>
+      `<div class="library-tools"><span>Bitcoin releases</span><span>${list.filter(registered).length} Bitcoin inscription${list.filter(registered).length === 1 ? "" : "s"}</span><label>Show <select id="models-filter"><option value="all">All models</option><option value="btc">Inscribed</option><option value="open">Not inscribed</option></select></label></div>
  <div id="catalogue"></div><p hidden id="models-empty">No matching models. ${link("/verify", "Check a run")}</p>`,
   );
   const catalogue = $("#catalogue");
@@ -299,20 +300,20 @@ export async function library() {
       const parent = allModels.find((entry) => entry.sha === model.parent)?.id;
 
       card.innerHTML = `<figure>${grid("specimen-" + id)}<figcaption>Step 100 · ${fmt(state.live)} living</figcaption></figure>
- <div><div class="label">${id.toUpperCase()}${id === active ? " · Active generation" : ""}</div><h2>${esc(names[id] || "Trained successor")}</h2>
+ <div><div class="label">${modelText(id)}${id === active ? " · Active generation" : ""}</div><h2>${esc(names[id] || "Trained successor")}</h2>
  <p>${esc(blurbs[id] || "A new rule trained on the surviving boundaries of recorded wounds.")}</p>
- <div class="model-meta"><span>${parent ? "Parent " + parent.toUpperCase() : "Root model"}</span><span>${fmt(item.bytes)} B weights</span><span>${generations ? generations.map((g) => link("/generations/" + g.id, "Gen " + g.id)).join(" · ") || "No shared runs" : "Run index unavailable"}</span></div>
+ <div class="model-meta"><span>${parent ? "Trained from " + modelText(parent) : "Root model"}</span><span>${fmt(item.bytes)} B weights</span><span>${generations ? generations.map((g) => link("/generations/" + g.id, "Gen " + g.id)).join(" · ") || "No shared runs" : "Run index unavailable"}</span></div>
  <div class="model-meta"><span>Bitcoin</span>${registeredHere ? link("https://ordinals.com/inscription/" + ref.id, esc(ref.id.slice(0, 10) + "…" + ref.id.slice(-7))) : "Not inscribed"}</div>
- <details><summary>Weights &amp; provenance</summary><code>Model SHA-256 · ${esc(item.sha)}</code>
+ <details><summary>Weights &amp; provenance</summary><code>Source ID · ${esc(id)}</code><code>Model SHA-256 · ${esc(item.sha)}</code>
+ ${id === "cw5" ? "<p>CW1 is the first Bitcoin release. The inscription and downloaded files retain the original research ID, cw5.</p>" : ""}
  ${registeredHere ? "<code>Inscription ID · " + esc(ref.id) + "</code><code>Payload SHA-256 · " + esc(ref.sha) + "</code>" : ""}
  ${item.sourceDigest ? "<code>Parent record · " + esc(item.sourceDigest) + "</code>" : ""}
  ${(item.inputs || []).map((row) => "<code>Training cut #" + Number(row.seq) + " · Step " + Number(row.step) + " · " + esc(row.state) + "</code>").join("")}
  ${link("/models.json", "Training manifest")} · ${link("/" + id + ".json", "Weights JSON")}</details>
- <div class="model-links">${model.trainingLog ? link("/training", "Training log") : ""}${link("/generations?left=" + (parent || "cw2") + "&right=" + id + "#compare-models", "Compare")}${link("/verify?model=" + id, "Verify weights")}</div></div>`;
+ <div class="model-links">${model.trainingLog ? link("/training", "Training log") : ""}${link("/generations?left=" + (parent || "cw2") + "&right=" + id + "#compare-models", "Compare")}${link("/verify?model=" + id, registeredHere ? "Verify Bitcoin inscription" : "Verify weights")}</div></div>`;
       render($("#specimen-" + id), state.s);
     } catch {
-      card.textContent =
-        id.toUpperCase() + " · Failed to verify model weights.";
+      card.textContent = modelText(id) + " · Failed to verify model weights.";
     }
   }
   const filter = $("#models-filter");

@@ -3,6 +3,7 @@ import { receiptProof } from "./evidence.js";
 import { elapsed } from "./clock.js";
 import {
   $,
+  modelText,
   all,
   q,
   path,
@@ -42,7 +43,7 @@ import {
 import { assay, mountAssay } from "./assay.js";
 import { Colony, indices, hash, validate, N, features } from "./engine.js";
 const cp = "Copy link",
-  verifyTitle = "Verify a run",
+  verifyTitle = "Verify a model or run",
   gen = "Generation",
   living = "Living cells",
   steps = " steps";
@@ -64,17 +65,17 @@ export async function archive() {
           '" ' +
           (i === index ? "selected" : "") +
           ">" +
-          id.toUpperCase() +
+          modelText(id) +
           "</option>",
       )
       .join("");
   main(
     title(
       "Generations",
-      "Each generation starts with one pixel. See what happens when you change the size of a cut or give two colonies different rules for growing back.",
+      "Each generation starts with one cell. Generation numbers follow the experiment log, including earlier research runs. CW1 is the first model on Bitcoin.",
     ) +
       `<div class="row"><label for="filter">Shared records</label><select id="filter"><option>All runs</option><option>Active</option><option>Ended</option></select></div>
- <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW5 learned from damage to CW3 colonies. Does it repair the same wounds differently? Check how many cells survive and how long each cut takes to close.</p>
+ <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW1 learned from cuts made to Lab 3, an earlier research model. Lab models are included for comparison only. Does it repair the same wounds differently? Check how many cells survive and how long each cut takes to close.</p>
  <div class="controls"><select id="sample" aria-label="Damage series"><option>A new cut</option><option>Cuts used in training</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
  <select id="left" aria-label="A">${options(choices.indexOf("cw3"))}</select><select id="right" aria-label="B">${options(choices.indexOf("cw5"))}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
   );
@@ -85,7 +86,7 @@ export async function archive() {
         .filter((g) => !f || (g.stop === null ? 1 : 2) === f)
         .map(
           (g) =>
-            `<section class="split"><div><h3>${link("/generations/" + g.id, gen + " " + g.id)} · ${g.model.toUpperCase()}</h3><p>${esc(networkLabel(g.network))} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : dt(g.started + elapsed(g.config, g.stop))}</code></div><div><dl>${stat("Age", (elapsed(g.config, g.step) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
+            `<section class="split"><div><h3>${link("/generations/" + g.id, gen + " " + g.id)} · ${modelText(g.model)}</h3><p>${esc(networkLabel(g.network))} · ${g.stop === null ? "Active" : g.reason === "extinct" ? "Extinct" : "Closed"} · ${g.synced ? "Indexed" : "Sync pending"}</p><code>${dt(g.started)}<br>${g.stop === null ? stepText(g.step) : dt(g.started + elapsed(g.config, g.stop))}</code></div><div><dl>${stat("Age", (elapsed(g.config, g.step) / 1000).toFixed(2) + " s") + stat("Damage / recovery", g.damage + " / " + g.recovered) + stat(living, fmt(g.live))}</dl><div class="controls">${link("/verify?id=" + g.id, "Check evidence")}<button data-id="${g.id}" class="text">${cp}</button></div></div></section>`,
         )
         .join("") ||
       "<p>" + (runs.length ? "No matching records." : empty) + "</p>";
@@ -117,7 +118,7 @@ export async function archive() {
           r = await compute(m, log, end);
         $("#results").insertAdjacentHTML(
           "beforeend",
-          `<figure>${grid(side + "grid")}${cap(2, m.version.toUpperCase(), stepText(r.step))}<dl>${stat(living, r.live) + stat("Lowest count after a cut", r.hits.length ? r.min : "—") + stat("Healed / total cuts", r.recovered + " / " + r.hits.length) + stat("Steps to heal", r.hits.map((h) => (h.end > 0 ? h.end - h.step + steps : "—")).join(", ") || "—")}</dl></figure>`,
+          `<figure>${grid(side + "grid")}${cap(2, modelText(m.version), stepText(r.step))}<dl>${stat(living, r.live) + stat("Lowest count after a cut", r.hits.length ? r.min : "—") + stat("Healed / total cuts", r.recovered + " / " + r.hits.length) + stat("Steps to heal", r.hits.map((h) => (h.end > 0 ? h.end - h.step + steps : "—")).join(", ") || "—")}</dl></figure>`,
         );
         render($("#" + side + "grid"), r.s);
       }
@@ -166,7 +167,7 @@ export async function replay(id) {
     b = "Your comparison";
   main(
     title(question, explanation) +
-      `<div class="row"><label>${id ? gen + " " + id : "Local trial"} · ${model.version.toUpperCase()}</label><select id="which" aria-label="Stroke"><option value="0">Keep every cut</option>${events.map((e) => '<option value="' + e.seq + '">#' + e.seq + " · " + stepText(e.step) + " · (" + e.x + ", " + e.y + ")</option>").join("")}</select>${btn("copy", cp, "text")}</div>
+      `<div class="row"><label>${id ? gen + " " + id : "Local trial"} · ${modelText(model.version)}</label><select id="which" aria-label="Stroke"><option value="0">Keep every cut</option>${events.map((e) => '<option value="' + e.seq + '">#' + e.seq + " · " + stepText(e.step) + " · (" + e.x + ", " + e.y + ")</option>").join("")}</select>${btn("copy", cp, "text")}</div>
  <div class="controls"><button class="mobile" id="switch">Switch view</button></div>
  <div id="pair" data-view="a" class="pair"><figure>${grid("a")}${cap(2, a, "A")}<output id="ra"></output></figure><figure>${grid("b")}${cap(3, b, "B")}<output id="rb"></output></figure></div>
  <div class="controls">${btn("play", "", "primary") + btn("prev", "−1") + btn("next", "+1")}<select id="speed" aria-label="Speed"><option>1×</option><option>2×</option><option>4×</option><option>16×</option></select>${btn("align", "Jump to cut") + btn("diff", "Difference map")}<output id="pos"></output></div>
@@ -302,12 +303,12 @@ export async function methods() {
         "Press <strong>Run 32 steps</strong> to grow a colony. Select a cell to see how much energy it and its eight neighbors have. A zero is an empty spot. Punch a hole, then advance a step at a time to watch the edge change. This idea of learning from nearby cells comes from " +
           paper +
           ".",
-        `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "CW3")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
+        `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "Lab 3")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
       ) +
       text(
         "damage",
         "Why might a gap close?",
-        "CW5 adds two quantities to the three shown in the CW3 demonstration above. Growth measures energy collected by empty sites. Stress stays in surviving cells at the rim. A second 7–12–1 network uses the direction and strength of local energy, density, excitation, stress and resistance to control how fast new cells appear. No site can grow without a living neighbor.</p><p>Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears every channel at once.</p><p>In CW3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +
+        "CW1 adds two quantities to the three shown in the Lab 3 demonstration above. Growth measures energy collected by empty sites. Stress stays in surviving cells at the rim. A second 7–12–1 network uses the direction and strength of local energy, density, excitation, stress and resistance to control how fast new cells appear. No site can grow without a living neighbor.</p><p>Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears every channel at once.</p><p>In Lab 3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +
           demo +
           " for a different learned repair task.",
       ) +
@@ -315,14 +316,14 @@ export async function methods() {
         "recovery",
         "What counts as recovery?",
         rule +
-          " For example, if you erase 64 cells, at least 58 of those spots must fill back in. If a new cut removes cells in the same area before that happens, the first measurement stops.</p><p>A healed gap can still be fatal. A cell is alive above zero energy. In CW3, cells with at least 233 units can hold on to their energy. Erase all of them and the remaining colony can collapse even after it has filled the hole.",
+          " For example, if you erase 64 cells, at least 58 of those spots must fill back in. If a new cut removes cells in the same area before that happens, the first measurement stops.</p><p>A healed gap can still be fatal. A cell is alive above zero energy. In Lab 3, cells with at least 233 units can hold on to their energy. Erase all of them and the remaining colony can collapse even after it has filled the hole.",
       ) +
       text(
         "replay",
         "How can everyone reproduce a run?",
         "Start with the same pixel and repeat the same cuts at the same steps. You should get exactly the same colony. Download the run on the experiment page and open it in Verify to try this yourself.</p><p>The starting seed fixes the resistance of every spot. Updates use integer Q10 weights, with no random draws during growth. Each step updates the grid before applying cuts in order. The shared colony advances one step per finalized Solana slot, starting at step one in its initialization slot. Slot durations are estimates. On reconnect, the browser replays missing cuts and checks SHA-256 fingerprints before enabling edits.",
         "<p>" +
-          "Bitcoin block 980,626 stores the CW5 network, its seed and its update rules. Solana mainnet records the cuts in order. The shared server and your browser compute growth and repair from the same record." +
+          "Bitcoin block 980,626 stores the CW1 network, its seed and its update rules. Solana mainnet records the cuts in order. CellWork pays the network fee. You sign only to authorize the selected cut, which publishes your wallet address. The shared server and your browser compute growth and repair from the same record." +
           " " +
           link("/verify", "Verify") +
           "</p>",
@@ -330,8 +331,8 @@ export async function methods() {
       text(
         "training",
         "Can the next model survive the same damage?",
-        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>CW1 learned its output layer from 4,000 generated examples. CW2 also used injured CW1 colonies from steps 48 and 52. CW3 trained all layers on energy transfer and activation, including two injured CW2 states. The separate test cut happens at step 55.</p><p>The archived CW4 experiment inherits the pulse network and adds two bytes per cell. They carry horizontal and vertical distances from the seed, passed along by living neighbors. A small ReLU network fitted to 441 cross sections predicts the boundaries of the heart. Growing past those boundaries costs energy. The shape is a training target. No image is pasted into a wound. When the last high-energy cell is gone, a wound can close even as the rest of the heart runs out of energy.",
-        link("/training", "Explore the CW5 training record") +
+        "The training examples include cells along the edges of old wounds. The model sees those cells more often and learns a lower cost for passing energy across the gap. To test whether that helps, compare the two models on a cut that neither saw during training.</p><p>Lab 1 learned its output layer from 4,000 generated examples. Lab 2 also used injured Lab 1 colonies from steps 48 and 52. Lab 3 trained all layers on energy transfer and activation, including two injured Lab 2 states. The separate test cut happens at step 55.</p><p>Lab 4 tested a separate shape target. CW1 builds on Lab 3 and learns how to move energy across the edges of damaged tissue. Eight historical cuts supplied training data. Three more were held back to test recovery.",
+        link("/training", "Explore the CW1 training record") +
           " · " +
           link("/generations", "Compare models"),
       ),
@@ -443,7 +444,7 @@ export async function verify() {
       "Check the model stored on Bitcoin or replay a generation from its Solana record. Your browser computes the result from the first cell.",
     ) +
       `<form id="lookup" class="controls"><input aria-label="${gen}" placeholder="Generation or transaction" required maxlength="130"><button>Find record</button></form>
- <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check this site’s model", "text")}</div><div id="evidence" role="status"></div>`,
+ <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check model only", "text")}</div><div id="evidence" role="status"></div>`,
   );
   const panel = $("#evidence");
   async function show(g, focus = Number(q.get("event"))) {
@@ -491,8 +492,8 @@ export async function verify() {
           "Reveal transaction",
         ) +
         " · Read the witness from two public Bitcoin explorers and compare its SHA-256 locally."
-      : "This model comes from the website. There is no verified Bitcoin mainnet inscription for it yet.";
-    panel.innerHTML = `<section class="split"><div><div class="label">01 / Source</div><h2>${m.version.toUpperCase()}${g ? " · " + net : inscription ? " · Bitcoin mainnet" : ""}</h2><p>Weights and initialization · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link(["cw1", "cw2", "cw3", "cw4"].includes(m.version) ? "/engine-v1.js" : "/engine.js", esc(m.rule))}</p>${tag(sha)}<p>Initial state · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", "Training manifest")}</div></section>`;
+      : "This research model is available for comparison. It has no registered Bitcoin inscription.";
+    panel.innerHTML = `<section class="split"><div><div class="label">01 / Source</div><h2>${modelText(m.version)}${g ? " · " + net : inscription ? " · Bitcoin mainnet" : ""}</h2><p>Source ID · <code>${esc(m.version)}</code>${m.version === "cw5" ? " · CW1 is the first Bitcoin release. The original ID is preserved in the inscription." : " · Research model"}</p><p>Weights and initialization · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link(["cw1", "cw2", "cw3", "cw4"].includes(m.version) ? "/engine-v1.js" : "/engine.js", esc(m.rule))}</p>${tag(sha)}<p>Initial state · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", "Training manifest")}</div></section>`;
     if (inscription) {
       panel.insertAdjacentHTML(
         "beforeend",

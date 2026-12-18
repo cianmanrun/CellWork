@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
                 assert dl.value.suggested_filename=="cw5-training.json"
                 p.goto(root+"/shared")
                 expect(p.locator("#live")).not_to_have_text("0")
-                expect(p.locator(".record")).to_contain_text("CW5",timeout=20000)
+                expect(p.locator(".record")).to_contain_text("CW1",timeout=20000)
                 for i in [4,5,0]:
                     p.locator(".layers button").nth(i).click()
                     assert p.inner_text("#field-note")!="undefined"

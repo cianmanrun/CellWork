@@ -63,6 +63,7 @@ body:has(.wallet-sheet[open]) {
   scrollbar-color: #555 transparent;
 }
 .wallet-options button {
+  justify-content: flex-start;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -89,6 +90,7 @@ body:has(.wallet-sheet[open]) {
   outline-offset: -2px;
 }
 .wallet-options button small {
+  flex-shrink: 0;
   margin-left: auto;
   color: #aaa;
   font: 11px/1.5 var(--mono);
@@ -162,13 +164,42 @@ body:has(.wallet-sheet[open]) {
     margin-bottom: 12px;
   }
   .wallet-options button {
+  justify-content: flex-start;
     padding: 10px;
   }
   .wallet-sheet dl > div {
-    grid-template-columns: 90px 1fr;
+    grid-template-columns: 88px minmax(0, 1fr);
+    padding: 6px 0;
+  }
+  .wallet-sheet .wallet-options {
+    max-height: min(35dvh, 305px);
+  }
+  .wallet-sheet .wallet-approve {
+    position: sticky;
+    bottom: 0;
+    box-shadow: 0 16px 0 0 #101010;
+  }
+}
+@media (max-width: 360px) {
+  .wallet-options button small {
+    display: none;
+  }
+  .wallet-sheet .wallet-options {
+    max-height: 30dvh;
   }
 }
 
 .wallet-icon img[src$="/brand/wallets/trust.svg"] {
   transform: scale(2.4);
+}
+
+.wallet-sheet .fee-note {
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+  margin: 14px 0;
+}
+.wallet-sheet .fee-note strong {
+  color: var(--ink);
+  display: block;
+  font-weight: 550;
 }

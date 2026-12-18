@@ -1,6 +1,6 @@
 # Wallet icon sources
 
-The preferred icon is the installed wallet's Wallet Standard data URI. Fallback icons below are unmodified embedded icons from the Apache-2.0 Solana wallet adapters. Trademarks belong to their respective owners. No endorsement is implied. See [adapter source](https://github.com/anza-xyz/wallet-adapter) and [license](https://www.apache.org/licenses/LICENSE-2.0).
+For most wallets the preferred icon is the installed wallet's Wallet Standard data URI. Fallback icons below are unmodified embedded icons from the Apache-2.0 Solana wallet adapters. Trademarks belong to their respective owners. No endorsement is implied. See [adapter source](https://github.com/anza-xyz/wallet-adapter) and [license](https://www.apache.org/licenses/LICENSE-2.0).
 
 - exodus 0.1.18 svg+xml 2536 Apache-2.0
 - backpack 0.1.14 png 2512 Apache-2.0
@@ -16,3 +16,7 @@ The preferred icon is the installed wallet's Wallet Standard data URI. Fallback 
 - torus 0.11.33 svg+xml 1092 Apache-2.0
 - coin98 0.5.25 svg+xml 3580 Apache-2.0
 - tokenpocket 0.4.24 svg+xml 2960 Apache-2.0
+
+## Zerion
+
+For Zerion, CellWork bundles the unmodified [176 px app icon](https://zerion.io/favicon-mark.png) published by [Zerion](https://zerion.io/). The picker uses the local file first, so opening it does not contact Zerion.

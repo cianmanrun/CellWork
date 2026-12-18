@@ -1,5 +1,6 @@
 import {
   $,
+  modelText,
   fmt,
   load,
   get,
@@ -38,23 +39,23 @@ export async function training() {
   main(
     title(
       "Training record",
-      "CW3 to CW5. Eight cuts from the shared colony supplied training examples. We set three more aside to test the new rule.",
+      "We trained CW1, the first Bitcoin release, on eight cuts to its research parent, Lab 3. We set three more aside to test the new rule.",
     ) +
-      `<p class="label">CW5 · Training complete</p>
+      `<p class="label">CW1 · Training complete</p>
  <dl class="fit-stats">${stat("Epochs", log.epochs.length) + stat("Wound samples", fmt(log.boundaryRows)) + stat("Generated samples", fmt(log.synthetic)) + stat("Final error", last.loss.toFixed(6))}</dl>
- <section><h2>What changed?</h2><p>CW3 could fill an empty spot as soon as a neighbor had enough energy. In CW5 a second network decides how much energy arrives at each step. Tissue on one side can grow faster than tissue on the other. A second cut can hit a rim that is still under stress.</p><p>The training data comes from a pre-release research snapshot of generation ${log.generation} at step ${fmt(log.step)}. Samples from the wound edges are paired with four stress levels. The training target is a local rule for energy transfer. The network never sees a picture of a finished repair.</p>
+ <section><h2>What changed?</h2><p>Lab 3 could fill an empty spot as soon as a neighbor had enough energy. In CW1 a second network decides how much energy arrives at each step. Tissue on one side can grow faster than tissue on the other. A second cut can hit a rim that is still under stress.</p><p>The training data comes from a pre-release research snapshot of generation ${log.generation} at step ${fmt(log.step)}. Samples from the wound edges are paired with four stress levels. The training target is a local rule for energy transfer. The network never sees a picture of a finished repair.</p>
  <div class="fit-controls"><h2>Training error</h2><output id="epoch-value"></output></div>
  <canvas id="fit-chart" width="1200" height="330" role="img" aria-label="Mean squared training error by epoch, logarithmic scale"></canvas>
  <input type="range" aria-label="Training epoch" id="epoch" min="1" max="${last.epoch}" value="${last.epoch}">
  <div class="fit-controls"><code>Epoch 1 · ${since.loss.toFixed(6)}</code><code>Epoch ${last.epoch} · ${last.loss.toFixed(6)}</code></div>
  <p class="fit-caption">Mean squared training error, shown on a log scale. Lower error means the network better approximates the training rule. Survival is measured separately.</p></section>
  <section><h2>Three cuts held out</h2><p>Each trial starts from a new seed and applies one recorded square at step 350. Both models face the same coordinates. Their shapes differ, so a cut may hit fewer cells or miss entirely.</p>
- <div class="fit-table"><div><span>Cut</span><span>CW3</span><span>CW5</span></div>${log.tests.map((t) => `<div><span>#${t.seq}</span><span>${result(t.cw3)}</span><span>${result(t.cw5)}</span></div>`).join("")}</div>
+ <div class="fit-table"><div><span>Cut</span><span>Lab 3</span><span>CW1</span></div>${log.tests.map((t) => `<div><span>#${t.seq}</span><span>${result(t.cw3)}</span><span>${result(t.cw5)}</span></div>`).join("")}</div>
  <p>Recovery requires 90% occupancy for three consecutive steps. Slower growth alone does not show better survival. The two views magnify the same 50 × 30 region. Drag the slider to advance both networks.</p>
  <div class="fit-controls"><label>Compare <select id="test-cut">${log.tests.map((t, i) => `<option value="${i}">Cut #${t.seq}</option>`).join("")}<option value="3">Edge stress test</option></select></label><button id="rerun">Run both models</button></div>
  <div class="pair fit-pair">${["cw3", "cw5"].map((id) => `<figure>${grid("fit-" + id)}<figcaption><output id="fit-status-${id}"></output></figcaption></figure>`).join("")}</div>
  <input type="range" id="fit-step" min="0" max="100" value="0" aria-label="Steps since cut" disabled><output id="fit-result" role="status">Run the models to inspect each step.</output></section>
- <section><h2>Reproduce the record</h2><p>The report hash matches the fingerprint stored in the CW5 weights. For an independent check, replay the parent journal from the seed. This can take several minutes. To repeat the optimization, run <code>node tools/train-frontier.js</code> in a clean checkout.</p>
+ <section><h2>Reproduce the record</h2><p>The report hash matches the fingerprint stored in the CW1 weights. The files retain the original model ID <code>cw5</code>. For an independent check, replay the parent journal from the seed. This can take several minutes. To repeat the optimization, run <code>node tools/train-frontier.js</code> in a clean checkout.</p>
  <div class="controls"><button id="parent-check">Replay parent journal</button><button id="report-save">Download training log</button>${link("/cw5-parent.json", "Parent journal")}</div>
  <output id="parent-result" role="status"></output>
  <details><summary>Fingerprints and training inputs</summary><p>Training log SHA-256<br><code>${m.trainingLog}</code></p><p>Source journal digest<br><code>${parent.digest}</code></p>${log.inputs.map((r) => `<p>Cut #${r.seq} · Step ${fmt(r.step)}<br><code>${r.state}</code></p>`).join("")}</details>
@@ -138,7 +139,7 @@ export async function training() {
       };
       render(canvas, f.s, rect, null, -1, null, crop);
       $("#fit-status-" + id).textContent =
-        id.toUpperCase() +
+        modelText(id) +
         " · " +
         (f.hits[0]
           ? f.hits[0].filled + " / " + f.hits[0].removed + " filled"

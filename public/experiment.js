@@ -3,10 +3,12 @@ import { elapsed } from "./clock.js";
 import { scopeTools } from "./scope.js";
 import {
   $,
+  modelText,
   all,
   q,
   site,
   isStatic,
+  hosted,
   networkLabel,
   bitcoinBlock,
   main,
@@ -56,7 +58,7 @@ export async function experiment(shared, id) {
   )
     shared = true;
   if (offline && (!q.has("local") || id)) shared = true;
-  if (shared && !runs.length)
+  if ((shared || (hosted && !q.has("local"))) && !runs.length)
     return main(
       title(
         "Shared experiment",
@@ -120,7 +122,7 @@ export async function experiment(shared, id) {
     ? "Erase for all"
     : shared && !sandbox
       ? g.config.sponsor
-        ? "Sign free cut"
+        ? "Review cut"
         : "Review transaction"
       : "Erase selection";
   const options = [4, 8, 16]
@@ -176,7 +178,7 @@ export async function experiment(shared, id) {
       <p class="mission">${purpose}</p>
       <p>One orange pixel grows into a colony of cells that can heal itself. Erase a corner and watch the surviving cells try to grow it back.</p>
       <p>What if someone on the other side of the world erases another piece before it heals?</p>
-      <p class="challenge">How long can it survive?</p>${liveChain ? '<p class="chain-links">' + link("/verify?model=" + model.version, "Verify Bitcoin inscription") + " · " + link("https://explorer.solana.com/tx/" + encodeURIComponent(g.config.init), "Solana initialization") + "</p>" : ""}`;
+      <p class="challenge">How long can it survive?</p>${liveChain ? '<p class="chain-links">' + link("/verify?model=" + model.version, "Verify Bitcoin inscription") + link("https://explorer.solana.com/tx/" + encodeURIComponent(g.config.init), "Solana initialization") + "</p>" : ""}`;
   const playground = `<div class="playground" id="experiment" tabindex="-1">
       <div class="control-bar">
         <span id="badge">${badge}</span>
@@ -215,8 +217,8 @@ export async function experiment(shared, id) {
         <h2>What if the whole internet had an eraser?</h2>
         <p>I wondered how long a colony could survive if anyone could erase part of it. ${detail ? "You’re viewing the record of one generation." : community ? "Everyone here sees the same cells. We record each cut in a public log, off-chain." : !shared ? "This copy lives in your browser. Only you can hurt it." : sandbox ? "Everyone on this sandbox shares the same colony." : "Every finalized cut affects the same colony."}</p>
         <dl class="chains">
-        <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves" : "The CW5 inscription preserves"} the network weights, seed cell and growth rules. Your browser and the shared server run the model.</dd></div>
-        <div><dt>Solana</dt><dd>${liveChain ? "We record" : "The public mainnet experiment records"} each cut’s location, size, timing and order so anyone can replay the damage.</dd></div>
+        <div><dt>Bitcoin</dt><dd>${liveChain ? "The inscription preserves" : "The CW1 inscription preserves"} the network weights, seed cell and growth rules. Your browser and the shared server run the model.</dd></div>
+        <div><dt>Solana</dt><dd>${liveChain ? "We record" : "The public mainnet experiment records"} each cut’s location, size, timing and order so anyone can replay the damage.${liveChain && g.config.sponsor ? " CellWork pays the network fee. Your signature authorizes one cut." : ""}</dd></div>
         </dl>
       </div>
     </section>
@@ -258,7 +260,7 @@ export async function experiment(shared, id) {
     <section class="record">
       <div class="row"><h2>Experiment record</h2>${link("/" + model.version + ".json", "Model JSON")}</div>
       <div class="pair">
-        <dl>${stat("Model", model.version.toUpperCase()) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox && !community ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
+        <dl>${stat("Model", modelText(model.version)) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox && !community ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
         <dl>${stat("Network layers", model.repair ? "4 → 12 → 2 + 7 → 12 → 1" : model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", (model.shape ? 5 : fields.length) + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
       </div>
       <div class="resources">${link("/methods", "Read the methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
@@ -391,7 +393,9 @@ export async function experiment(shared, id) {
         ? n
           ? fmt(n) +
             (n === 1 ? " cell selected" : " cells selected") +
-            " · Tap to move."
+            (liveChain && g.config.sponsor
+              ? " · CellWork pays the network fee. You pay 0 SOL."
+              : " · Tap to move.")
           : "No cells here. Choose part of the colony."
         : detail
           ? mode
@@ -404,7 +408,7 @@ export async function experiment(shared, id) {
                   ? "Erase the edge, or tap a different spot. Everyone will see this cut."
                   : shared
                     ? liveChain && g.config.sponsor
-                      ? "Choose a spot and sign with your wallet. CellWork pays the fee."
+                      ? "Choose a spot. CellWork pays the network fee. You pay 0 SOL."
                       : "Choose a spot, then confirm your cut."
                     : view.step < slowUntil
                       ? "Slow motion · Each step runs the same network."

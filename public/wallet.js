@@ -125,55 +125,75 @@ export async function wallet(g, p, feedback) {
       return false;
     }
   });
-  const i = await picker(options, g.network);
+  const sponsor = g.config?.sponsor;
+  const i = await picker(options, g.network, Boolean(sponsor));
   if (i < 0) return false;
   const w = options[i];
-  feedback("Checking account…");
+  let phase = "connect";
+  feedback("Connecting to " + w.name + "…", true);
   try {
     const { accounts } = await bounded(
       w.features["standard:connect"].connect(),
     );
-    const account = accounts.find((a) => a.chains.includes(chain));
+    phase = "account";
+    const account = accounts.find(
+      (a) =>
+        a.chains?.includes(chain) &&
+        (!a.features || a.features.includes("solana:signTransaction")),
+    );
     if (!account) throw Error("network");
     pub(account.address);
     p.actor = account.address;
-    const sponsor = g.config.sponsor;
+    if (sponsor && sponsor === p.actor) throw Error("payer");
+    const currentAccount = () =>
+      w.accounts.find((a) => a.address === p.actor && a.chains.includes(chain));
+    phase = "quote";
+    feedback(
+      sponsor ? "Checking CellWork fee sponsorship…" : "Checking network fee…",
+      true,
+    );
     const quote = await get("/api/quote", p);
     if (hosted && quote.fee !== 10000) throw Error("fee");
+    if (!currentAccount()) throw Error("changed");
+    feedback("");
+    phase = "review";
     const ok = await dialog({
       title: "Review transaction",
       network: g.network,
       selected: w,
       content:
+        (sponsor
+          ? '<p class="fee-note"><strong>You pay 0 SOL.</strong> CellWork pays the Solana network fee. Your signature authorizes one cut.</p>'
+          : "") +
         "<dl>" +
         stat("Account", esc(p.actor)) +
         stat("Network", esc(networkLabel(g.network))) +
         stat("Program", esc(g.config.program)) +
         stat("Generation", g.id) +
         stat("Region", p.x + ", " + p.y + " · " + p.size + " × " + p.size) +
-        stat("Preview · living cells", p.preview) +
-        stat("Network fee", quote.fee + " lamports") +
+        stat("Live cells", p.preview) +
         (sponsor
-          ? stat("Paid by CellWork", esc(sponsor)) + stat("Your cost", "0 SOL")
-          : "") +
+          ? stat("CellWork pays", quote.fee / 1e9 + " SOL") +
+            stat("Fee payer", esc(sponsor))
+          : stat("Network fee", quote.fee + " lamports")) +
         "</dl><p>" +
-        "One erase instruction. The number of affected cells can change before finalization. " +
+        "The cell count can change before confirmation. " +
         (sponsor
-          ? "Your signature authorizes only this cut. Your wallet pays no fee."
+          ? "Reject any request to spend your SOL."
           : "Network fees may apply on failure.") +
-        "" +
         "</p>",
-      action: "Sign and submit",
+      action: sponsor ? "Sign cut · 0 SOL" : "Sign and submit",
     });
     if (ok < 0) return false;
+    phase = "quote";
+    if (!currentAccount()) throw Error("changed");
+    feedback("Rechecking the selected cells and network fee…", true);
     const fresh = await get("/api/quote", p);
-    if (
-      fresh.fee !== quote.fee ||
-      !w.accounts.some((a) => a.address === p.actor && a.chains.includes(chain))
-    )
-      throw Error("changed");
+    if (fresh.fee !== quote.fee) throw Error("fee");
+    const signer = currentAccount();
+    if (!signer) throw Error("changed");
     p.blockhash = fresh.blockhash;
-    if (!permitted(g, p)) throw Error("changed");
+    if (!permitted(g, p)) throw Error("expired");
     const msg = message({
       program: g.config.program,
       state: g.config.state,
@@ -186,9 +206,26 @@ export async function wallet(g, p, feedback) {
       y: p.y,
       size: p.size,
     });
+    // In the sponsored legacy message the payer is first and the participant
+    // is the second, read-only signer. Fail closed before opening the wallet.
+    if (
+      sponsor &&
+      (msg[0] !== 2 ||
+        msg[1] !== 1 ||
+        !pub(sponsor).every((v, i) => msg[4 + i] === v) ||
+        !pub(p.actor).every((v, i) => msg[36 + i] === v))
+    )
+      throw Error("payer");
+    phase = "sign";
+    feedback(
+      "Review the cut in " +
+        w.name +
+        (sponsor ? ". CellWork pays the fee. You pay 0 SOL." : "."),
+      true,
+    );
     const [{ signedTransaction: raw }] = await bounded(
       w.features["solana:signTransaction"].signTransaction({
-        account,
+        account: signer,
         chain,
         transaction: Uint8Array.of(
           msg[0],
@@ -197,15 +234,18 @@ export async function wallet(g, p, feedback) {
         ),
       }),
     );
+    phase = "verify";
     const proof = await (sponsor ? verifyPartial : verifySigned)(
       raw,
       msg,
       p.actor,
     );
-    if (
-      !w.accounts.some((a) => a.address === p.actor && a.chains.includes(chain))
-    )
-      throw Error("changed");
+    if (!currentAccount()) throw Error("changed");
+    phase = "submit";
+    feedback(
+      sponsor ? "Requesting CellWork’s fee signature…" : "Submitting the cut…",
+      true,
+    );
     const pending = {
       height: fresh.lastValidBlockHeight,
       generation: g.id,
@@ -233,28 +273,65 @@ export async function wallet(g, p, feedback) {
     }
     return await receipt(feedback);
   } catch (e) {
-    if (riskError(e)) {
+    if (localStorage.getItem(key)) {
+      feedback(
+        "Status unknown. Check the original transaction before retrying.",
+        true,
+      );
+      return false;
+    }
+    if ((phase === "connect" || phase === "sign") && riskError(e)) {
       securityStop = true;
       feedback(
         w.name + " blocked this request for security. Nothing was submitted.",
         true,
       );
-
       return false;
     }
-    if (e?.message === "Sponsorship unavailable") {
-      feedback(
-        "Project fees are paused or the selection expired. No wallet fee was charged.",
-      );
-      return false;
-    }
-    feedback(
-      localStorage.getItem(key)
-        ? "Status unknown. Check the original transaction before retrying."
-        : e?.message === "expired"
-          ? "Selection expired. Select again."
-          : "Signing canceled, timed out or account changed. Nothing was sent.",
-    );
+    feedback(walletFailure(phase, e, w.name) + " Nothing was sent.");
     return false;
   }
+}
+
+function walletFailure(phase, error, name) {
+  const reason = error?.message,
+    code = Number(error?.code);
+  if (reason === "changed")
+    return "Wallet account changed. Reconnect to review the cut.";
+  if (reason === "payer")
+    return "Could not verify a separate fee payer. Use a participant wallet.";
+  if (reason === "fee")
+    return "Network fee changed or could not be verified. Review the cut again.";
+  if (reason === "expired")
+    return "Selection expired. Choose living cells again.";
+  if (reason === "Sponsorship unavailable")
+    return "Fee sponsorship is unavailable or the cut expired. Choose a new spot and retry.";
+  if (phase === "quote")
+    return "Could not refresh the network fee. Check your connection and retry.";
+  if (phase === "account")
+    return (
+      "No compatible Solana signing account. Check the selected account in " +
+      name +
+      "."
+    );
+  if (phase === "verify")
+    return "The returned transaction or signature could not be verified.";
+  if (phase === "review") return "Could not display the cut for review.";
+  if (phase === "submit") return "Could not save a receipt on this device.";
+  const action = phase === "connect" ? "connection" : "signature";
+  if (reason === "timeout")
+    return name + " " + action + " timed out. Open your wallet and retry.";
+  if (code === 4001 || /reject|declin|cancel|denied/i.test(reason))
+    return name + " " + action + " declined.";
+  if (code === -32002) return "Check the pending request in " + name + ".";
+  if (code === 4100 || code === 4900)
+    return name + " is disconnected or not authorized. Reconnect your wallet.";
+  return (
+    name +
+    " " +
+    action +
+    " failed" +
+    (Number.isSafeInteger(code) ? " (" + code + ")" : "") +
+    "."
+  );
 }

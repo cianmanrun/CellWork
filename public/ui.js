@@ -116,9 +116,8 @@ export async function get(url, body) {
     if (!body && url === "/api/identity") return get("/links.json");
     throw Error("offline");
   }
-  const r = await fetch(
-    service && url.startsWith("/api/") ? service + url : site(url),
-    {
+  const request = () =>
+    fetch(service && url.startsWith("/api/") ? service + url : site(url), {
       signal: AbortSignal.timeout(12000),
       ...(body
         ? {
@@ -127,8 +126,20 @@ export async function get(url, body) {
             body: JSON.stringify(body),
           }
         : {}),
-    },
-  );
+    });
+  // A transient gateway failure should not strand a reader on the pause
+  // screen. Never repeat a POST or retry a failed integrity check.
+  const retryable = hosted && !body && url.startsWith("/api/runs");
+  let r;
+  try {
+    r = await request();
+  } catch (error) {
+    if (!retryable || !navigator.onLine) throw error;
+  }
+  if (retryable && (!r || [502, 503, 504].includes(r.status))) {
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    r = await request();
+  }
   const j = await r.json();
   if (!r.ok) throw Error(j.error);
   if (
@@ -325,7 +336,12 @@ export const timeline =
   "Simulation step" +
   '">';
 export const stepText = (n) => "Step " + fmt(n) + "";
-export const modelText = (m) => m.toUpperCase();
+// Bitcoin release numbers are public labels, independent of immutable
+// model keys, filenames, hashes and the Solana generation counter.
+const releases = new Map([["cw5", "CW1"]]);
+export const modelText = (id) =>
+  releases.get(id) ||
+  (/^cw[1-9][0-9]*$/.test(id) ? "Lab " + id.slice(2) : "Unknown model");
 export function error(e) {
   console.warn(e.message);
   main(

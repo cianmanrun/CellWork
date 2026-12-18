@@ -14,7 +14,7 @@ import {
 } from "./ui.js";
 // Same seed and injury time in both runs. No recorded frames or stored outcomes.
 export function assay() {
-  return `<section id="assay"><div class="label">CW3 · Two colonies</div>
+  return `<section id="assay"><div class="label">Lab 3 · Two colonies</div>
  <h2>Can a colony heal and still die?</h2>
  <p>Both colonies start from the same pixel. At step 100, one loses an 8 × 8 square from its center. The other loses a 16 × 16 square. Press Run both to watch the next 300 steps.</p>
  <div class="pair">${[8, 16].map((size, i) => `<figure><div class="row"><h3>${size} × ${size}</h3><output id="assay-live-${i}"></output></div>${grid("assay-" + i)}<figcaption id="assay-status-${i}"></figcaption></figure>`).join("")}</div>

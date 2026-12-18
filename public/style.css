@@ -1914,6 +1914,9 @@ dialog::backdrop {
 }
 
 .intro .chain-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
   margin-top: 14px;
   font: 12px/1.65 var(--mono);
 }

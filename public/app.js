@@ -47,7 +47,7 @@ async function route() {
         "<p>" +
         "Watching the colony needs no wallet. Connecting shares your public address with this site. When you request a fee quote, the service receives your address and the selected region. Pending transaction references stay on this device." +
         "</p><p>" +
-        "A signed erase records the region, order and signer on Solana. Public transactions are permanent. The service uses a keyed network identifier to limit repeat requests, and hosting providers may keep access logs. Bitcoin verification contacts mempool.space and Blockstream directly. CellWork never asks for your private key or recovery phrase." +
+        "CellWork pays the network fee for sponsored cuts. If sponsorship is unavailable, the site stops without asking you to pay. A finalized erase records the region, order and signer on Solana. Public transactions are permanent. The service uses a keyed network identifier to limit repeat requests, and hosting providers may keep access logs. Bitcoin verification contacts mempool.space and Blockstream directly. CellWork never asks for your private key or recovery phrase." +
         "</p>",
     );
   main(

@@ -14,12 +14,17 @@ const assets = new Map([
     "tokenpocket",
     "mathwallet",
   ].map((name) => [name, name + ".svg"]),
-  ...["backpack", "glow", "safepal"].map((name) => [name, name + ".png"]),
+  ...["backpack", "glow", "safepal", "zerion"].map((name) => [
+    name,
+    name + ".png",
+  ]),
 ]);
 
 function logo(w) {
   const name = w.name.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const path = assets.get(name) || assets.get(name.replace(/wallet$/, ""));
+  const path = /^zerion(wallet)?(solana)?$/.test(name)
+    ? "zerion.png"
+    : assets.get(name) || assets.get(name.replace(/wallet$/, ""));
   const icon = document.createElement("span");
   icon.className = "wallet-icon";
   const sources = [];
@@ -29,7 +34,11 @@ function logo(w) {
     /^data:image\/(?:png|webp|jpeg|svg\+xml);base64,[\w+/]+=*$/i.test(w.icon)
   )
     sources.push(w.icon);
-  if (path) sources.push(site("/brand/wallets/" + path));
+  if (path) {
+    const local = site("/brand/wallets/" + path);
+    if (path === "zerion.png") sources.unshift(local);
+    else sources.push(local);
+  }
   const img = new Image();
   img.alt = "";
   img.referrerPolicy = "no-referrer";
@@ -115,7 +124,7 @@ export function dialog({
   });
 }
 
-export function picker(options, network) {
+export function picker(options, network, sponsored = false) {
   return dialog({
     title: options.length
       ? "Connect a wallet"
@@ -123,7 +132,10 @@ export function picker(options, network) {
     network,
     options,
     content: options.length
-      ? "<p>Connect to share your public address. You’ll review the erase separately before signing.</p>"
+      ? (sponsored
+          ? '<p class="fee-note"><strong>You pay 0 SOL.</strong> CellWork pays the Solana network fee.</p>'
+          : "") +
+        "<p>Connecting shares your public address. Review the cut before signing.</p>"
       : "<p>This browser hasn’t detected a Solana wallet that supports transaction signing. You can still watch the colony and verify its history.</p>",
   });
 }

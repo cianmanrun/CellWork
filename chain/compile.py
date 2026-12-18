@@ -1,4 +1,4 @@
-"""Package a call-free, relocation-free LLVM BPF text section as an sBPF v0 ELF."""
+"""Package a call-free, relocation-free LLVM BPF text section as an sBPF v3 ELF."""
 import os,struct,subprocess
 from pathlib import Path
 def build():
@@ -14,12 +14,13 @@ def build():
     assert not any(n.startswith(b'.rel') and b'text' in n for n in sections)
     text=content(sections[b'.text'])
     assert len(text)>0 and len(text)%8==0
-    start=0x1000
-    shstr=b'\0.text\0.shstrtab\0'
-    end=start+len(text)
-    shoff=(end+len(shstr)+7)&~7
-    hdr=struct.pack('<16sHHIQQQIHHHHHH',b'\x7fELF\x02\x01\x01',3,247,1,start,64,shoff,0,64,56,1,64,3,2)
-    ph=struct.pack('<IIQQQQQQ',1,5,start,start,start,len(text),len(text),8)
-    sh=bytes(64)+struct.pack('<IIQQQQIIQQ',1,1,6,start,start,len(text),0,0,8,0)+struct.pack('<IIQQQQIIQQ',7,3,0,0,end,len(shstr),0,0,1,0)
-    Path('dist/erase.so').write_bytes(((hdr+ph).ljust(start,b'\0')+text+shstr).ljust(shoff,b'\0')+sh)
+    # SIMD-0189. No data or dynamic relocations. The only segment
+    # starts immediately after the program header and is executable only.
+    # No calls or indirect jumps are supported by this minimal packager.
+    if any(text[i] in (0x85, 0x8d) for i in range(0,len(text),8)):
+        raise ValueError("unexpected function call")
+    start = 1 << 32
+    hdr=struct.pack('<16sHHIQQQIHHHHHH',bytes.fromhex("7f454c46020101"),3,247,1,start,64,0,3,64,56,1,0,0,0)
+    ph=struct.pack('<IIQQQQQQ',1,1,len(hdr)+56,start,start,len(text),len(text),8)
+    Path('dist/erase.so').write_bytes(hdr+ph+text)
 if __name__=='__main__': build()

@@ -6,15 +6,31 @@ export const genesis = {
   testnet: "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
 };
 export async function rpc(method, ...params) {
+  const attempts =
+    method.startsWith("get") || method === "simulateTransaction" ? 3 : 1;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      return await request(method, params);
+    } catch (error) {
+      if (i + 1 >= attempts || error.message === "RPC rejected request")
+        throw error;
+      await new Promise((resolve) =>
+        setTimeout(resolve, 250 * 2 ** i + Math.random() * 150),
+      );
+    }
+  }
+}
+async function request(method, params) {
   const res = await fetch(process.env.SOLANA_RPC, {
     method: "POST",
+    redirect: "error",
     signal: AbortSignal.timeout(8000),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
   if (!res.ok) throw Error("rpc");
   const r = await res.json();
-  if (r.error) throw Error("rpc");
+  if (r.error) throw Error("RPC rejected request");
   return r.result;
 }
 export function pinnedGenesis(network) {

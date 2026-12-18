@@ -24,7 +24,7 @@ for (const name of [
   fs.copyFileSync("hosted/" + name, dest);
 }
 
-for (const file of ["rpc.js", "anchor.js", "sponsorship.js"]) {
+for (const file of ["rpc.js", "anchor.js", "sponsorship.js", "program.js"]) {
   const src = fs
     .readFileSync(file, "utf8")
     .replaceAll('"./public/', '"./runtime/')

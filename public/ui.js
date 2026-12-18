@@ -132,11 +132,16 @@ export function compute(
   fast = false,
   snapshot = null,
   scope = "",
+  progress = null,
 ) {
   if (!worker) {
     worker = new Worker(site("/worker.js"), { type: "module" });
     worker.onmessage = ({ data }) => {
-      const [resolve, reject] = pending.get(data.id);
+      const [resolve, reject, report] = pending.get(data.id);
+      if (data.progress !== undefined) {
+        report?.(data.progress);
+        return;
+      }
       pending.delete(data.id);
       if (data.error) reject(Error(data.error));
       else resolve(data.result);
@@ -149,7 +154,7 @@ export function compute(
     };
   }
   return new Promise((resolve, reject) => {
-    pending.set(++id, [resolve, reject]);
+    pending.set(++id, [resolve, reject, progress]);
     worker.postMessage({
       id,
       model,
@@ -160,6 +165,7 @@ export function compute(
       fast,
       snapshot,
       scope,
+      progress: !!progress,
     });
   });
 }
@@ -331,7 +337,7 @@ function sameCounts(events, hits) {
   const counts = new Map(hits.map((h) => [h.seq, h.removed]));
   return events.every((e) => (counts.get(e.seq) || 0) === e.removed);
 }
-export async function checked(g, m, fast = false) {
+export async function checked(g, m, fast = false, progress = null) {
   if (
     g.count !== g.events.length ||
     g.events.some((e) => e.generation !== g.id)
@@ -345,6 +351,8 @@ export async function checked(g, m, fast = false) {
     true,
     fast,
     fast ? g.snapshot : null,
+    "",
+    progress,
   );
   if (
     r.digest !== g.digest ||

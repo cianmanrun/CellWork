@@ -130,6 +130,12 @@ def run(pw,kind):
     assert first==other==data['digest']
     print(kind,'reconnect and digest match',data['step'],first,flush=True)
     (root/(kind+'-shared.json')).write_text(json.dumps(data))
+    go(p,'/verify?proof=devnet')
+    expect(p.locator('#wire-status')).to_contain_text("Both signatures match")
+    p.click('#repair-proof')
+    expect(p.locator('#repair-status')).to_contain_text('5 steps')
+    p.click("#check")
+    expect(p.locator('#result')).to_contain_text('match this record')
     go(p,'/models')
     expect(p.locator('.model-row canvas')).to_have_count(4,timeout=12000)
     shot(p,kind+'-models')
@@ -179,7 +185,7 @@ def run(pw,kind):
         mob.tap('nav a:nth-child(3)')
         expect(mob.locator('h1')).to_have_text('Methods')
         mob.evaluate("localStorage.setItem('language','zh')")
-        for route in ['/','/models','/methods','/verify','/generations','/shared','/privacy','/missing','/generations/1/replay?event=1&step='+str(data['step'])]:
+        for route in ['/','/models','/verify?proof=devnet','/methods','/verify','/generations','/shared','/privacy','/missing','/generations/1/replay?event=1&step='+str(data['step'])]:
             go(mob,route)
             assert mob.locator('html').get_attribute('lang')=='en'
             assert not mob.locator('.langs').count()

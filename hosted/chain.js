@@ -1,13 +1,15 @@
+import { checkProgram } from "./program.js";
 import { verifyAnchor } from "./anchor.js";
 import { sync, quote, rpc } from "./rpc.js";
 import {
   prepareSponsored,
+  transactionMessage,
   broadcast,
   sponsorIdentity,
   checkSelection,
 } from "./sponsorship.js";
 import { hash, digest, indices, validate } from "./runtime/engine.js";
-import { decode, pub } from "./runtime/wire.js";
+import { decode, pub, verifyPartial } from "./runtime/wire.js";
 import { randomUUID } from "node:crypto";
 const issue = (status, error) => ({ status, data: { error } });
 const denied = () => issue(409, "Sponsorship unavailable");
@@ -69,6 +71,9 @@ export async function lookup(db, route, signature, request) {
     return hit ? { data: hit } : issue(404, "Record not found");
   }
   if (!release()) return issue(409, "No Solana generation is active");
+  return resolveReceipt(db, signature, request);
+}
+export async function resolveReceipt(db, signature, request) {
   if (request) {
     if (typeof request !== "string" || decode(request).length !== 64)
       return issue(400, "Invalid reference");
@@ -110,6 +115,8 @@ async function reserve(tx, g, r, p, client, now) {
     Number(used.inflight)
   )
     return denied();
+  const binary = await checkProgram(g.config.program, rpc, "confirmed");
+  if (binary.slot > g.config.origin) throw Error("Program upgraded");
   const ticket = await prepareSponsored(g, r, p, process.env.CELLWORK_FEE_KEY);
   await tx`insert into cellwork.sponsored values (${ticket.request},${ticket.sig},${ticket.fee},${p.actor},${client},${now},${g.id},${p.seq})`;
   return { ticket };
@@ -138,6 +145,30 @@ export async function operate({
   if (route === "stroke")
     return issue(403, "Signed Solana transaction required");
   const write = ["quote", "send"].includes(route);
+  // Reconcile a repeated, valid user signature before doing any new work.
+  // A client or gateway may replay a POST after losing the broadcast reply.
+  if (route === "send") {
+    let request;
+    try {
+      if (
+        !selection ||
+        selection.generation !== g.id ||
+        typeof selection.raw !== "string" ||
+        selection.raw.length > 700
+      )
+        return denied();
+      request = await verifyPartial(
+        Buffer.from(selection.raw, "base64"),
+        transactionMessage(g, selection),
+        selection.actor,
+      );
+    } catch {
+      return denied();
+    }
+    const [sent] =
+      await tx`select sig from cellwork.sponsored where request=${request} and generation=${g.id} and actor=${selection.actor} and seq=${selection.seq}`;
+    if (sent) return { data: { sig: sent.sig, reconciled: true } };
+  }
   if (a.cursor !== events.length || a.c.step !== g.step)
     throw Error("invalid checkpoint");
   let r = a.advance(events, g.step),

@@ -55,6 +55,12 @@ onmessage = async ({ data: p }) => {
         frames.push(frame);
       }
     }
+    if (p.progress) {
+      while (entry.run.c.live && entry.run.c.step + 512 < step) {
+        entry.run.advance(events, entry.run.c.step + 512, skip);
+        postMessage({ id: p.id, progress: entry.run.c.step });
+      }
+    }
     const r = entry.run.advance(events, step, skip);
     entry.prefix = JSON.stringify(events.slice(0, entry.run.cursor));
     const result = { ...sample(r), frames };

@@ -23,7 +23,7 @@ def send(tx):
 genesis=rpc('getGenesisHash')
 if genesis.startswith(('5eykt','EtWTR','4uhcV')):raise ValueError('public genesis')
 payer=Keypair()
-pid=Pubkey.from_string('6SytFRuvyHVUNwB2GgaYnX7kaFZq9izVcLWRPZvJt94f')
+pid=Pubkey.from_string(os.environ.get('LOCAL_TEST_PROGRAM','6SytFRuvyHVUNwB2GgaYnX7kaFZq9izVcLWRPZvJt94f'))
 confirm(rpc('requestAirdrop',str(payer.pubkey()),1000000000))
 memo=subprocess.check_output(['node','tools/commitment.js','cw3','1','local'],text=True).strip()
 bh=block()

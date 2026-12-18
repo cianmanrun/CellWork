@@ -1767,3 +1767,28 @@ dialog::backdrop {
   overflow-wrap: anywhere;
   max-width: 75ch;
 }
+
+.proof-link,
+.devnet-note,
+.chain-evidence output {
+  font: 12px/1.7 var(--mono);
+  color: var(--sub);
+}
+.proof-link a,
+.devnet-note {
+  color: var(--accent);
+}
+.chain-evidence {
+  padding: 30px 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+.chain-evidence dd {
+  overflow-wrap: anywhere;
+}
+.chain-evidence output {
+  flex: 1 1 230px;
+}
+.chain-evidence .controls {
+  align-items: center;
+}

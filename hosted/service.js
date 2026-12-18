@@ -57,7 +57,7 @@ export const allowed = (p) =>
     p.id,
   );
 const encode = (s) => Buffer.from(s).toString("base64");
-function snapshot(a, r) {
+export function snapshot(a, r) {
   return {
     step: r.step,
     changed: r.changed,

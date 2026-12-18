@@ -1,3 +1,4 @@
+import { verifyCut, receiptProof } from "./evidence.js";
 import { elapsed } from "./clock.js";
 import {
   $,
@@ -437,10 +438,29 @@ export async function verify() {
       "Did the colony really end up that way? Open a run file and press Recompute locally. Your browser will grow the colony again, repeat every cut and check whether the result matches.",
     ) +
       `<form id="lookup" class="controls"><input aria-label="${gen}" placeholder="Generation or transaction" required maxlength="130"><button>Find record</button></form>
- <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check this site’s model", "text")}</div><div id="evidence" role="status"></div>`,
+ <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check this site’s model", "text")}</div><p class="proof-link">${link("/verify?proof=devnet", "Inspect a signed Devnet cut")} · Test network, separate from the live colony.</p><div id="evidence" role="status"></div>`,
   );
   const panel = $("#evidence");
-  async function show(g, focus = Number(q.get("event"))) {
+  async function show(
+    g,
+    focus = Number(q.get("event")),
+    archivedReceipt = null,
+  ) {
+    const session = Symbol();
+    panel.session = session;
+    const report = (name) => (step) => {
+      if (panel.session === session)
+        set(
+          name,
+          "Replaying step " +
+            fmt(step) +
+            " of " +
+            fmt(g.step) +
+            " · " +
+            Math.floor((step / g.step) * 100) +
+            "%",
+        );
+    };
     const m = await load(g?.model || q.get("model") || "cw3"),
       sha = await hash(JSON.stringify(m)),
       seed = new Colony(m);
@@ -532,11 +552,8 @@ export async function verify() {
                         g.network,
                       esc(e.tx),
                     )) +
-                " · " +
-                "Slot " +
-                Number(e.slot) +
-                " · " +
-                "Indexed as finalized"
+                " · Slot " +
+                fmt(Number(e.slot))
               : esc(e.id || "local")) +
             "</div>",
         )
@@ -549,12 +566,62 @@ export async function verify() {
       const e = g.events[focus - 1];
       const row = all("#events .entry")[focus - 1];
       row.classList.add("selected-event");
-      row.scrollIntoView({ block: "nearest" });
+      if (!archivedReceipt) row.scrollIntoView({ block: "nearest" });
       $("#checkpoint").value = e.step;
       $("#events").insertAdjacentHTML(
         "afterend",
         `<div class="controls">${btn("repair-proof", "Check repair of cut #" + focus)}<output id="repair-status" role="status">Recompute the damage and recovery from the first cell.</output></div>`,
       );
+      if (sol && !validator && g.config.sponsor) {
+        const suffix =
+          g.network === "mainnet-beta" ? "" : "?cluster=" + g.network;
+        const tx = (id, label) =>
+          link(
+            "https://explorer.solana.com/tx/" + encodeURIComponent(id) + suffix,
+            label,
+          );
+        const evidence = document.createElement("div");
+        evidence.className = "chain-evidence";
+        evidence.innerHTML = `<div class="label">${esc(g.network)} · Cut #${focus}</div><h3>Who signed and who paid?</h3>
+         <dl>${stat("Participant", esc(e.actor)) + stat("Fee payer", esc(g.config.sponsor)) + stat("Recorded slot", fmt(e.slot))}</dl>
+         <p>${tx(g.config.init, "Initialization")} · ${tx(e.tx, "Erase transaction")}</p>
+         <p id="wire-status"></p>
+         <div class="controls">${btn("check-solana", "Check on Solana")}<output id="chain-status">Queries the public Solana RPC. No wallet required.</output></div>`;
+        $("#events").after(evidence);
+        on("check-solana", async () => {
+          const control = $("#check-solana"),
+            status = $("#chain-status");
+          control.disabled = true;
+          status.textContent = "Reading the finalized transaction…";
+          try {
+            const proof = await receiptProof(g, e);
+            status.textContent =
+              "Finalized at slot " +
+              fmt(proof.slot) +
+              " · Both signatures match. The sponsor paid " +
+              fmt(proof.fee) +
+              " lamports. The participant paid 0 SOL.";
+          } catch (error) {
+            status.textContent =
+              error.message === "offline" ||
+              ["TypeError", "TimeoutError", "AbortError"].includes(error.name)
+                ? "RPC unavailable. Retry or inspect the transaction in Explorer."
+                : "Could not verify this transaction, slot or signature.";
+          } finally {
+            control.disabled = false;
+          }
+        });
+        if (archivedReceipt) {
+          const wire = $("#wire-status");
+          try {
+            await verifyCut(g, e, archivedReceipt);
+            wire.textContent =
+              "Both signatures match the saved erase instruction. Check the network below for inclusion and fees.";
+          } catch {
+            wire.textContent = "The saved signatures could not be verified.";
+          }
+        }
+      }
       on("repair-proof", async () => {
         $("#repair-proof").disabled = true;
         set(
@@ -563,7 +630,7 @@ export async function verify() {
         );
         try {
           if (sha !== g.sha) throw Error("weights");
-          const result = await checked(g, m),
+          const result = await checked(g, m, false, report("repair-status")),
             hit = result.hits.find((h) => h.seq === focus);
           const recovery = !hit
             ? "No living cells were removed."
@@ -627,14 +694,15 @@ export async function verify() {
     );
     on("check", async () => {
       try {
-        const a = await compute(m, g.events, g.step, 0, true);
-        set("result", "Computed " + a.digest);
+        set("result", "Growing from the first pixel…");
         if (
           sha !== g.sha ||
           (g.weights && JSON.stringify(g.weights) !== JSON.stringify(m))
         )
           throw Error("model");
-        await checked(g, m);
+        const a = await checked(g, m, false, report("result"));
+        if (panel.session !== session) return;
+        set("result", "Computed " + a.digest);
         $("#result").append(
           document.createElement("br"),
           "The model, cuts and final cells match this record. This check alone cannot prove that the record came from a blockchain.",
@@ -683,6 +751,16 @@ export async function verify() {
       fail();
     }
   };
+  if (q.get("proof") === "devnet") {
+    const { run, receipt } = await get("/devnet.json");
+    if (run.network !== "devnet") return fail();
+    await show(run, 1, receipt);
+    $("#evidence").insertAdjacentHTML(
+      "afterbegin",
+      '<p class="devnet-note">Solana Devnet · Archived test run. This cut used test SOL and did not affect the public colony.</p>',
+    );
+    return;
+  }
   if (q.has("model")) return show();
   if (!isStatic && q.has("id")) return find(q.get("id"));
   const runs = await get("/api/runs").catch(() => []);

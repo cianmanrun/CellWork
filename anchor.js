@@ -1,3 +1,4 @@
+import { checkProgram } from "./program.js";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import { decode, unpack } from "./public/wire.js";
@@ -58,12 +59,8 @@ export async function verifyAnchor(g, call = rpc) {
     (await call("getGenesisHash")) !== pinnedGenesis(g.network)
   )
     throw Error("untrusted network or missing initialization");
-  const account = await call("getAccountInfo", program, {
-    encoding: "base64",
-    commitment: "finalized",
-    dataSlice: { offset: 0, length: 0 },
-  });
-  if (!account?.value?.executable) throw Error("Program is not executable");
+  const code = await checkProgram(program, call);
+  if (code.slot > origin) throw Error("Program changed since initialization");
   const tx = await call("getTransaction", init, {
     encoding: "json",
     commitment: "finalized",

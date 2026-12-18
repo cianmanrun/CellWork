@@ -1,0 +1,69 @@
+{
+  "run": {
+    "id": 1,
+    "sha": "f6ae0832f3cf89e19e0aac0d7404447d81a348488067ba7bf5c377d794865712",
+    "last": 1797557562408,
+    "live": 5377,
+    "step": 365,
+    "stop": null,
+    "count": 1,
+    "model": "cw3",
+    "config": {
+      "init": "3aHHUTHCNvNunbT4odMEWgKig6T3LFMe4YtC6L83CjCERxnuJr2i6wcs3LY1srno4urvZhH1EZUbGFuUfkfkoT5T",
+      "open": 48,
+      "tick": 400,
+      "model": "cw3",
+      "state": "EKPPBe33yco6yJ4CGQBBw1GANj57tCtV8KvWEFDQpVeo",
+      "origin": 534255983,
+      "program": "HbwDSHL6XZDRDr7oT5fK2V9Z6MN59eQPivRdkVjrjATY",
+      "sponsor": "142XEiN6rjNw3kjTjAGDBUswrvquvrULomaDHYqZPBdt"
+    },
+    "damage": 1,
+    "reason": null,
+    "synced": true,
+    "network": "devnet",
+    "started": 1797557475000,
+    "recovered": 1,
+    "format": "cellwork/1",
+    "digest": "63e655d1c2ffc52c3afaeb32d71fa011a79fbcf269d41a0242cd88157d935005",
+    "stateHash": "1a7595bd70524ac28854e18186458bd57b0b880152d50b7224a7cbbbb191f7e1",
+    "events": [
+      {
+        "generation": 1,
+        "seq": 1,
+        "x": 90,
+        "y": 43,
+        "size": 8,
+        "slot": 534256328,
+        "step": 346,
+        "tx": "4VkeQfspNFhNBsK9NuiWv6HUvsJuQyTGBNC8UHm8SK8ei7ETM7tcz8v11G9EorAcSyTqqMc2ULEJ58fpYzbXzrBJ",
+        "id": "4VkeQfspNFhNBsK9NuiWv6HUvsJuQyTGBNC8UHm8SK8ei7ETM7tcz8v11G9EorAcSyTqqMc2ULEJ58fpYzbXzrBJ-1",
+        "actor": "GUKLijcBkiS7jtX9L8QSLvfxbRenhuJq1KJo2XH2utmi",
+        "removed": 64
+      }
+    ]
+  },
+  "receipt": {
+    "slot": 534256328,
+    "transaction": [
+      "Aq7Yl1bVO8yst9bgfY1jW00mZLmehcjsHrh8QwLN36fLggDDxEBBaBa+WLiurY7p+33JCnJGoukxTv7e2ve/AQE96k7YDLqQTwDCFG8PrKqR5PRD/Swn1HnpCVHG8AZ7/p5aMoxBbMWngu3ld8AkkqdCZJEhNyTtlK4WKrSV6iENAgEBBADGdmwWQYDBSRkRPiNkd9XLwT4zsSR8vHmdEDs2gHrz5d65C8XD3spyhrjuRn0SoeFf3qDIvdnt2VYTYDsD1X3F3bFK3dlQ4xmBjo98Ovx7PqbNPBEwPkXjAK+sbjY0yPauCew/uQrk557coHcVt1wiOKl6k33oXwwRp9LN1LWnuF6V7XhgUcmNzQ5qwsJlEcyruyeUK8zzcm9W3L30yDgBAwICARgBAAAAAAAAAAEAAAAAAAAAWisIAAAAAAA=",
+      "base64"
+    ],
+    "meta": {
+      "preBalances": [
+        497078425,
+        0,
+        370800,
+        422300
+      ],
+      "postBalances": [
+        497068425,
+        0,
+        370800,
+        422300
+      ],
+      "fee": 10000,
+      "err": null
+    }
+  }
+}

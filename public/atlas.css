@@ -1,0 +1,319 @@
+#atlas {
+  font: 13px/1.55 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+#atlas :is(.wall-head, .wall-note, h2, p) {
+  font-family: var(--sans);
+}
+#atlas .wall-head {
+  margin-bottom: 24px;
+}
+#atlas .wall-head p {
+  margin: 0;
+}
+#atlas h2 {
+  font-size: 22px;
+  line-height: 1.25;
+  margin: 0;
+  letter-spacing: -0.035em;
+}
+#atlas button {
+  font: 12px var(--mono);
+  padding: 8px 11px;
+  min-height: 34px;
+}
+#atlas button[aria-pressed="true"],
+#atlas button:hover:enabled {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#atlas button:disabled {
+  opacity: 0.48;
+}
+#at-status {
+  color: var(--accent);
+  margin: 12px 0;
+}
+#at-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 13px;
+  border-block: 1px solid var(--line);
+  padding: 21px 0 19px;
+}
+#at-metrics b {
+  display: block;
+  font: 500 31px/1.2 var(--sans);
+  letter-spacing: -0.035em;
+}
+#at-metrics div:last-child b,
+#at-name,
+#at-summary,
+#at-check {
+  color: var(--accent);
+}
+#at-metrics span,
+#at-detail span,
+#at-help,
+#at-bound,
+.at-line,
+#at-player output {
+  color: var(--mid);
+  font-size: 12px;
+}
+#at-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.18fr) minmax(285px, 1fr);
+  gap: 34px;
+  margin: 24px 0;
+}
+#at-layout aside {
+  border-left: 1px solid var(--line);
+  padding-left: 24px;
+}
+.at-line,
+.at-tools,
+#at-detail > div,
+.at-pair article > div,
+#at-player,
+#at-strip,
+#at-refs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#at-grid,
+#at-chart,
+.at-pair canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  image-rendering: pixelated;
+}
+#at-grid {
+  margin: 10px 0 12px;
+  cursor: crosshair;
+  outline: 1px solid var(--line);
+  touch-action: manipulation;
+}
+#at-grid:focus-visible {
+  outline-color: var(--accent);
+}
+.at-legend,
+.at-tools,
+#at-refs,
+#at-strip {
+  justify-content: flex-start;
+}
+.at-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.at-legend i {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+}
+.at-legend span:nth-child(2) i {
+  background: #fff;
+}
+.at-legend span:nth-child(3) i {
+  border: 1px dashed white;
+  background: transparent;
+}
+#at-coords,
+#at-bound {
+  margin-left: auto;
+}
+#at-strip {
+  margin: 18px 0 0;
+  gap: 5px;
+}
+#at-strip button {
+  padding: 6px 9px;
+}
+#at-name {
+  font-size: 14px;
+}
+#at-detail {
+  margin: 15px 0;
+}
+#at-detail > div {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+#at-detail b {
+  font-weight: 450;
+}
+#at-refs {
+  gap: 8px 14px;
+  font-size: 12px;
+}
+.at-test {
+  padding-top: 20px;
+  margin: 20px 0 0;
+  border-top: 1px solid var(--line);
+}
+#atlas .at-test p,
+#atlas #at-summary {
+  font-size: 15px;
+  margin: 7px 0 16px;
+}
+#at-match:enabled {
+  color: var(--accent);
+}
+#at-help {
+  display: block;
+  margin-top: 12px;
+}
+#at-result {
+  scroll-margin-top: 35px;
+  border-top: 1px solid var(--line);
+  padding: 30px 0 15px;
+}
+#at-result h2 {
+  color: var(--ink);
+}
+.at-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+}
+.at-pair canvas {
+  margin: 10px 0;
+  outline: 1px solid var(--line);
+}
+.at-pair article > div {
+  font-size: 12px;
+}
+.at-pair article:last-child :is(b, strong),
+.at-key:nth-child(2) {
+  color: var(--accent);
+}
+.at-key:first-child {
+  color: white;
+}
+.at-key:nth-child(2) {
+  margin-right: auto;
+}
+#at-player {
+  margin: 25px 0;
+  gap: 12px;
+}
+#at-player input {
+  flex: 1;
+  min-width: 60px;
+  accent-color: var(--accent);
+}
+#at-player output {
+  text-align: right;
+  min-width: 84px;
+}
+#at-chart {
+  margin: 10px 0;
+  cursor: crosshair;
+  background: #080808;
+}
+.at-tools {
+  padding: 18px 0;
+  border-block: 1px solid var(--line);
+  margin: 14px 0;
+}
+#at-result .at-tools {
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+#atlas .wall-note h2 {
+  margin-top: 24px;
+  font-size: 18px;
+}
+@media (max-width: 850px) {
+  #at-layout {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  #at-layout aside {
+    border: 0;
+    border-top: 1px solid var(--line);
+    padding: 14px 0 0;
+  }
+  #at-metrics span {
+    font-size: 11px;
+  }
+  #at-metrics b {
+    font-size: 25px;
+  }
+  #at-bound {
+    margin-left: 0;
+  }
+}
+@media (max-width: 580px) {
+  #at-metrics {
+    grid-template-columns: 1fr 1fr;
+    padding: 15px 0;
+  }
+  #at-metrics b {
+    font-size: 23px;
+  }
+  .at-pair {
+    gap: 10px;
+  }
+  .at-pair article > div {
+    display: grid;
+    font-size: 11px;
+    gap: 3px;
+  }
+  #at-strip button {
+    padding: 6px 8px;
+  }
+  .at-legend {
+    gap: 7px;
+    font-size: 10px;
+  }
+  #atlas .wall-controls {
+    gap: 6px;
+  }
+  #at-player {
+    gap: 6px;
+  }
+  #at-grid {
+    margin-top: 8px;
+  }
+  #at-result h2 {
+    max-width: 210px;
+    font-size: 19px;
+  }
+  #at-chart {
+    height: 88px;
+  }
+}
+
+#at-chart {
+  aspect-ratio: 1800/245;
+  image-rendering: auto;
+}
+.at-legend.at-moving span:not(:last-child) {
+  display: none;
+}
+.at-legend.at-moving:before {
+  content: "Dashed A · Solid B";
+}
+#at-layout aside button {
+  margin-bottom: 3px;
+}
+#atlas #at-match {
+  margin-right: 4px;
+}
+#atlas .wall-note {
+  margin-top: 26px;
+}
+#at-chart {
+  touch-action: pan-y;
+}
+#at-layout aside {
+  min-width: 0;
+}

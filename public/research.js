@@ -378,6 +378,12 @@ export async function methods() {
         `<div class="pair"><figure>${grid("lab", true)}${cap(4, "An independent copy", "Lab 3")}</figure><div><code id="probe"></code><div id="zoom"></div><output id="measure"></output></div></div><div class="controls">${btn("once", "Single step") + btn("grow", "Run 32 steps") + btn("hole", "Punch hole") + btn("half", "Cut in half") + btn("reset", "Reset")}</div>`,
       ) +
       text(
+        "locations",
+        "Does location change recovery?",
+        "The cut atlas counts only sites that were alive immediately before each cut. It checks saved states against the model and the preceding event journal. A repeated site was erased more than once within the displayed range. Trials restore one starting state twice. One cut stays in place and one moves. The automatic match chooses the farthest non-overlapping square with the same brush size and living count, breaking ties by row then column. Both branches run without later cuts for 256 steps. Each reports recovery at the end of the first three consecutive steps with at least 90% of its erased sites alive. Open trials are not assigned a recovery time. These are controlled replays, not additional Solana events.",
+        link("/live?atlas=pick", "Explore the cut atlas"),
+      ) +
+      text(
         "damage",
         "Why might a gap close?",
         "CW1 adds two quantities to the three shown in the Lab 3 demonstration above. Growth measures energy collected by empty sites. Stress stays in surviving cells at the rim. A second 7–12–1 network uses the direction and strength of local energy, density, excitation, stress and resistance to control how fast new cells appear. No site can grow without a living neighbor.</p><p>Cells at the edge can pass energy into empty spots. Sending a pulse costs energy and leaves a cell less able to fire again straight away. The eraser clears every channel at once.</p><p>In Lab 3, each of these three values fits in one byte. A trained 4–12–2 ReLU network reads living neighbors, local resistance, excited neighbors and recovery debt. It predicts transmission cost and firing drive. See the " +

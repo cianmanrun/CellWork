@@ -3,7 +3,7 @@ import sys,os,json,time,subprocess
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 
-root='https://cianmanrun.github.io/CellWork/'
+root='https://cellwork.network/'
 out=Path('test-results/colony')
 out.mkdir(exist_ok=True,parents=True)
 with sync_playwright() as pw:
@@ -27,7 +27,7 @@ with sync_playwright() as pw:
         assert not p.locator('.origin-link').count()
         assert 'CW1' in p.inner_text('.record')
         assert '0 SOL' in p.inner_text('#fig')
-        assert p.get_by_role('link', name='Verify Bitcoin inscription',exact=True).get_attribute('href')=='/CellWork/verify/?model=cw5'
+        assert p.get_by_role('link', name='Verify Bitcoin inscription',exact=True).get_attribute('href')=='/verify/?model=cw5'
         assert not p.locator('.context a[href*="?local"]').count()
         print(width,p.inner_text('#position'),p.inner_text('#live'),p.inner_text('#damage'))
         return p

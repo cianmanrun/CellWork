@@ -5,7 +5,14 @@ import { createHmac } from "node:crypto";
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  const origin = process.env.CLIENT_ORIGIN || "https://cianmanrun.github.io";
+  const primary = process.env.CLIENT_ORIGIN || "https://cellwork.network";
+  // Existing tabs and the running research client still use the Pages origin.
+  const legacy = "https://cianmanrun.github.io";
+  const origin =
+    primary === "https://cellwork.network" && req.headers.origin === legacy
+      ? legacy
+      : primary;
+  res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");

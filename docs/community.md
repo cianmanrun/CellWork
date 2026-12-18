@@ -1,6 +1,6 @@
 # The shared colony
 
-The off-chain experiment at https://cianmanrun.github.io/CellWork/ uses https://cellwork-colony.vercel.app/api/health and a dedicated Postgres database. The browser and server run the same checked-in engine. The [sponsored release procedure](sponsored-release.md) enables a separate Solana generation only after Bitcoin verification. No wallet, key or payment is involved in a community cut.
+The off-chain experiment at https://cellwork.network/ uses https://cellwork-colony.vercel.app/api/health and a dedicated Postgres database. The browser and server run the same checked-in engine. The [sponsored release procedure](sponsored-release.md) enables a separate Solana generation only after Bitcoin verification. No wallet, key or payment is involved in a community cut.
 
 ## What grows
 
@@ -17,7 +17,7 @@ The inherited energy and firing network consumes neighbor state and a reproducib
 ## Deployment
 
 1. Use Node 24 and run `npm ci`, `npm run check`, `npm test` and `node tools/stage.js`. The last command creates a small deployment in dist/vercel with the service, lockfile, engine and both model files. Never deploy the workspace root or include a local environment file.
-2. Link the staged directory to the intended Vercel project. Attach a dedicated Postgres instance with an encrypted pooled POSTGRES_URL in production. The database role needs permission to create the private cellwork schema. Never enable browser access to this schema. The schema initializes transactionally at the first request. CLIENT_ORIGIN defaults to the Pages origin, without a trailing slash or path.
+2. Link the staged directory to the intended Vercel project. Attach a dedicated Postgres instance with an encrypted pooled POSTGRES_URL in production. The database role needs permission to create the private cellwork schema. Never enable browser access to this schema. The schema initializes transactionally at the first request. CLIENT_ORIGIN defaults to https://cellwork.network without a trailing slash or path.
 3. Deploy the staged directory with `vercel deploy --prod`. Check /api/health, /api/runs and /api/runs/1?resume=1. Set the GitHub Actions variable PUBLIC_API_ORIGIN to the HTTPS service origin. Publish Pages from main. Backend deployment is a separate operation. A change to model or engine requires an explicit archive migration and compatibility review.
 4. Run `python tests/hosted.py` with Playwright and Chrome to read the public run. The optional --cut flag changes the shared trial once. It only operates against the community badge and does not sign transactions. Test intentional extinction in an isolated deployment or the local trial. Never edit old events to reset a run.
 

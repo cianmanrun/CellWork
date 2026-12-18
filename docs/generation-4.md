@@ -1,6 +1,6 @@
 # Generation 4 · CW5
 
-[Experiment](https://cianmanrun.github.io/CellWork/) · [Verify the record](https://cianmanrun.github.io/CellWork/verify/?id=4) · [Run data](https://cellwork-colony.vercel.app/api/runs/4)
+[Experiment](https://cellwork.network/) · [Verify the record](https://cellwork.network/verify/?id=4) · [Run data](https://cellwork-colony.vercel.app/api/runs/4)
 
 ## Bitcoin mainnet
 

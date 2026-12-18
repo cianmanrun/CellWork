@@ -10,7 +10,7 @@ Run one writer per volume. Monitor /api/health (503 on a stale run), /api/runs, 
 
 ## Static frontend with remote service
 
-The workflow accepts the GitHub repository variable PUBLIC_API_ORIGIN, for example an HTTPS origin with no path or trailing slash. Set CLIENT_ORIGIN on the service to https://cianmanrun.github.io and ORIGIN to the API origin. Run the Pages workflow again. No keys belong in these origins. Set SANDBOX=0. CORS authorizes an origin, so sibling Pages projects share its browser origin. Prefer hosting both under one dedicated HTTPS domain in production. The API only accepts explicit signed transactions for public writes. Remove the variable and redeploy to return to a standalone browser edition.
+The workflow accepts the GitHub repository variable PUBLIC_API_ORIGIN, for example an HTTPS origin with no path or trailing slash. The publishing workflow sets PAGES_URL to https://cellwork.network/. Use https://cellwork.network for CLIENT_ORIGIN on the hosted service and set ORIGIN to the API origin. Run the Pages workflow again. No keys belong in these origins. Set SANDBOX=0. The migration also accepts the previous Pages origin for existing tabs and the original research client. Retire that exception when the operator session has migrated. The API only accepts explicit signed transactions for public writes. Remove the variable and redeploy to return to a standalone browser edition.
 
 ## Project links
 

@@ -177,7 +177,7 @@ def serve(payer, chain, home, stop, log, across=False, research=False):
         return res.json()
     def post(path,data):
         res=transport.post(URL[:-5]+path, json=data, allow_redirects=False,timeout=(4,15),
-                           headers={"Origin":"https://cianmanrun.github.io"})
+                           headers={"Origin":"https://cellwork.network"})
         check(res.status_code==200,"No research slot. Public erases take priority.")
         return res.json()
     live=chain

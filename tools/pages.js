@@ -35,9 +35,11 @@ const html = fs
       policy +
       '">',
   )
-  .replaceAll("__BASE__", url.origin + prefix)
-  .replaceAll('href="/', 'href="' + prefix + "/")
-  .replaceAll('src="/', 'src="' + prefix + "/");
+  .replaceAll("__BASE__", url.origin + prefix);
+// The same artifact must boot on the project path and the custom domain.
+// Import URLs, workers and navigation then follow the actual module location.
+const assets = (base) =>
+  html.replaceAll('href="/', 'href="' + base).replaceAll('src="/', 'src="' + base);
 for (const route of [
   "",
   "methods",
@@ -52,7 +54,7 @@ for (const route of [
 ]) {
   const dest = root + "/" + route;
   fs.mkdirSync(dest, { recursive: true });
-  fs.writeFileSync(dest + "/index.html", html);
+  fs.writeFileSync(dest + "/index.html", assets(route ? "../" : "./"));
 }
-fs.writeFileSync(root + "/404.html", html);
+fs.writeFileSync(root + "/404.html", assets(prefix + "/"));
 fs.writeFileSync(root + "/.nojekyll", "");

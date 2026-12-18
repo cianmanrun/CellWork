@@ -4,7 +4,7 @@
 
 A living, editable 160 × 96 neural cellular automaton. Grow a colony from one cell, cut a hole in it, then replay the record with exactly one stroke omitted. The reference simulator runs locally without a wallet.
 
-[Join the shared colony](https://cianmanrun.github.io/CellWork/) or [run a private copy](https://cianmanrun.github.io/CellWork/?local). The shared generation uses CW5. The private comparison baseline uses CW3. The [community service](docs/community.md) keeps the earlier CW4 trial available for replay.
+[Join the shared colony](https://cellwork.network/) or [run a private copy](https://cellwork.network/?local). The shared generation uses CW5. The private comparison baseline uses CW3. The [community service](docs/community.md) keeps the earlier CW4 trial available for replay.
 
 ## CW5 · shared experiment
 
@@ -12,11 +12,11 @@ Read [the live run manifest](https://cellwork-colony.vercel.app/api/runs) for th
 
 ## CW3 · excitable tissue
 
-A cell holds resource, excitation and refractory debt. A learned local function and explicit resource constraints produce travelling pulses, delayed extinction and repair. Nothing animates the colony separately from its state. Try [two controlled injuries](https://cianmanrun.github.io/CellWork/generations/#assay) or inspect the [model card](docs/model.md). The [production audit](docs/production-audit.md) separates local evidence from public-chain requirements.
+A cell holds resource, excitation and refractory debt. A learned local function and explicit resource constraints produce travelling pulses, delayed extinction and repair. Nothing animates the colony separately from its state. Try [two controlled injuries](https://cellwork.network/generations/#assay) or inspect the [model card](docs/model.md). The [production audit](docs/production-audit.md) separates local evidence from public-chain requirements.
 
 ## GitHub Pages
 
-[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, five models, Methods and imported run verification work on this static host. The hosted build uses PUBLIC_API_ORIGIN for shared records and project identity. Without that setting Pages uses public/links.json and local runs only. The hosted service can activate [sponsored Solana generations](docs/sponsored-release.md) after a verified Bitcoin release. The standalone server remains available for self-hosting. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
+[Open the browser edition](https://cellwork.network/). Local growth, erasure, replay links, five models, Methods and imported run verification work on this static host. The hosted build uses PUBLIC_API_ORIGIN for shared records and project identity. Without that setting Pages uses public/links.json and local runs only. The hosted service can activate [sponsored Solana generations](docs/sponsored-release.md) after a verified Bitcoin release. The standalone server remains available for self-hosting. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
 
 ## Run
 
@@ -54,7 +54,7 @@ This experiment is independent of the authors of [Growing Neural Cellular Automa
 
 ### Cut replays
 
-Open `/live` on the server or `/CellWork/live/` on Pages. New cuts appear first within a generation. Twelve observations fit on a page. Pausing, scrubbing or paging freezes the sequence anchor. New arrivals stay behind a notice until the viewer returns to the latest page. The feed checks the journal every 3.5 seconds while visible. It does not infer public activity between requests.
+Open `/live` on the server or `/live/` on the custom domain. New cuts appear first within a generation. Twelve observations fit on a page. Pausing, scrubbing or paging freezes the sequence anchor. New arrivals stay behind a notice until the viewer returns to the latest page. The feed checks the journal every 3.5 seconds while visible. It does not infer public activity between requests.
 
 Each window replays the 48 × 30 neighborhood of a cut, using the full model state for inference. Playback is deliberately slower than the experiment, runs once as a window enters view, and respects reduced motion. It stops at recovery, interruption, death, the current journal step or 32 steps after the cut. Full replay and Verify remain accessible. The wall does not assert an on-chain identity for guests.
 

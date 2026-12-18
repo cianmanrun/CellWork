@@ -47,13 +47,13 @@ export function remember(id) {
     );
   } catch {}
 }
-export function explorer(e, network) {
+export function explorer(e, network, caption = "Transaction") {
   if (!e.tx) return "";
   const cluster =
     network === "mainnet-beta" ? "" : "?cluster=" + encodeURIComponent(network);
   return link(
     "https://explorer.solana.com/tx/" + encodeURIComponent(e.tx) + cluster,
-    "Transaction",
+    caption,
   );
 }
 export function mountRecords(url, runs = []) {

@@ -71,3 +71,9 @@ Open `/training` to see the optimization history, replay the parent snapshot and
 ## Official token
 
 [Open the read-only dashboard](https://cellwork.network/token/) or review [data sources and the proof matching rules](docs/token.md).
+
+## Recovery map
+
+Choose **Replays → Recovery map**, or use **Map** on a replay. The public example at [Generation 2, cut 003](https://cellwork.network/live/?map=5.3&at=204&pixel=25) tracks every previously occupied position in the cut. The shared URL records the raw run ID, cut number, elapsed step and zero-based row-major pixel offset. Arrow keys move the selected square. The exported JSON includes the model digest, source event, per-step totals, and each site's alternating occupancy transitions from impact.
+
+The orange line counts distinct sites that have returned at least once. The white line counts sites alive simultaneously. A full frame can occur before or after the three-step 90% healing threshold, or never occur in the observed interval. The worker reconstructs actual model steps and checks the erased mask. For the map only it continues for up to 128 recorded steps after healing, stopping before the next cut. The original journal and recovery score stay unchanged. See tests/return-times.test.js for boundary cases.

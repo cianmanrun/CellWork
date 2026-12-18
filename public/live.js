@@ -41,8 +41,8 @@ const block = (g, e) => {
  <span class="phase">Reconstructing…</span><span class="frame"></span></div>
  <div class="cutline result"><strong>${e.removed ? "−" : ""}${fmt(e.removed)} cells</strong><span class="outcome">Checking…</span></div>
  <div class="wall-transport"><button class="play" disabled>Play</button><input type="range" disabled min="0" max="1" value="0" aria-label="Scrub cut ${e.seq}"></div>
- <div class="cutline details">${link("/live?compare=" + g.id + "." + e.seq, "Compare")}
- ${link("/generations/" + g.id + "/replay?step=" + e.step + "&event=" + e.seq, "Full replay")}${link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}</div>`;
+ <div class="cutline details">${link("/live?map=" + g.id + "." + e.seq, "Map")}${link("/live?compare=" + g.id + "." + e.seq, "Compare")}
+ ${link("/generations/" + g.id + "/replay?step=" + e.step + "&event=" + e.seq, "Replay")}${link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network, '<span title="Transaction">Tx</span>')}</div>`;
   return el;
 };
 function player(el, e, hold) {
@@ -137,13 +137,17 @@ function player(el, e, hold) {
   };
 }
 export async function live() {
+  if (q.has("map") && !isStatic) {
+    const { recoveryMap } = await import("./recovery-map.js");
+    return recoveryMap();
+  }
   if (q.has("compare") && !isStatic) {
     const { compare } = await import("./compare.js");
     return compare();
   }
   main(`<section id="wall"><div class="wall-head"><div><h1>Cut replays</h1>
  <p>Watch each cut step by step and see which cells grew back.</p></div>
- <div class="wall-controls"><a id="open-compare" hidden>Compare cuts</a><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
+ <div class="wall-controls">${isStatic ? "" : link("/live?map=pick", "Recovery map")}<a id="open-compare" hidden>Compare cuts</a><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
  <div class="wall-bar"><span id="wall-status" role="status">Reading the journal…</span><span id="wall-page"></span></div>
  <button id="pending" hidden></button><div id="wall-grid"></div>
  <div class="wall-bottom"><span id="wall-total"></span><div id="wall-pages" hidden><button id="wall-prev">Previous</button><button id="wall-next">Next</button></div></div>

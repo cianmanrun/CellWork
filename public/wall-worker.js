@@ -24,7 +24,7 @@ async function unpack(seed, length) {
   return bytes;
 }
 
-export async function excerpt(model, g, e, start) {
+export async function excerpt(model, g, e, start, follow = false) {
   const r = new Run(model);
   const prefix = g.events.slice(0, e.seq - 1);
   if (start && typeof DecompressionStream !== "undefined") {
@@ -62,7 +62,20 @@ export async function excerpt(model, g, e, start) {
     take();
     end = h.end;
   }
+  // Optional observation after confirmed healing. Do not attribute a later
+  // intervention to this wound. No frame beyond the journal is extrapolated.
+  let nextCut = false;
+  if (follow && end > 0) {
+    const next = g.events[r.cursor];
+    const limit = Math.min(g.step, end + 128, next ? next.step - 1 : Infinity);
+    nextCut = !!next && next.step <= Math.min(g.step, end + 128);
+    while (r.c.live && r.c.step < limit) {
+      r.advance(g.events, r.c.step + 1);
+      take();
+    }
+  }
   return {
+    nextCut,
     frames,
     end,
     limited: !!h && end === null && !!r.c.live && r.c.step < g.step,
@@ -75,11 +88,17 @@ export async function excerpt(model, g, e, start) {
   };
 }
 if (typeof self !== "undefined")
-  self.onmessage = async ({ data: { model, g, seqs, seeds } }) => {
+  self.onmessage = async ({ data: { model, g, seqs, seeds, follow } }) => {
     validate(g.events, g.step);
     for (const seq of seqs) {
       try {
-        const result = await excerpt(model, g, g.events[seq - 1], seeds[seq]);
+        const result = await excerpt(
+          model,
+          g,
+          g.events[seq - 1],
+          seeds[seq],
+          follow,
+        );
         postMessage(
           { seq, ...result },
           result.frames.map((f) => f.s.buffer),

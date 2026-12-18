@@ -28,7 +28,7 @@ const pane = (side) => `<div class="pair-view">
 <span class="phase"></span><span class="frame"></span></div>
 <div class="readings"><strong></strong><span></span></div><div class="sources"></div><div class="credit"></div></div>`;
 
-function reconstruct(g, e, model, seed, signal) {
+export function reconstruct(g, e, model, seed, signal, follow = false) {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(Error("canceled"));
     const worker = new Worker(new URL("./wall-worker.js", import.meta.url), {
@@ -55,7 +55,13 @@ function reconstruct(g, e, model, seed, signal) {
         length: data.frames.length - 2,
       });
     };
-    worker.postMessage({ g, model, seqs: [e.seq], seeds: { [e.seq]: seed } });
+    worker.postMessage({
+      g,
+      model,
+      follow,
+      seqs: [e.seq],
+      seeds: { [e.seq]: seed },
+    });
   });
 }
 
@@ -341,7 +347,7 @@ export async function compare() {
         node.querySelector(".readings span").textContent =
           end > 0 ? "Healed at +" + fmt(length) : statusFor(e, item, g);
         node.querySelector(".sources").innerHTML =
-          `<span>${e.size} × ${e.size} px · ${e.removed ? "−" : ""}${e.removed} cells</span>${link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}`;
+          `<span>${e.size} × ${e.size} px · ${e.removed ? "−" : ""}${e.removed} cells</span>${link("/live?map=" + g.id + "." + e.seq, "Map")}${link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}`;
         node.querySelector(".credit").textContent = e.actor
           ? e.actor === g.config?.researchActor
             ? "CellWork research"

@@ -198,7 +198,7 @@ export async function experiment(shared, id) {
       <div class="instruction"><span id="fig"></span><span id="feedback" role="status"></span></div>
       <div id="wound" hidden>
         <div class="lenses">${["Before", "Erased", "Now"].map((label, i) => `<figure><canvas width="260" height="260" id="lens${i}" aria-label="${label}"></canvas><figcaption>${label}</figcaption></figure>`).join("")}</div>
-        <div class="diagnosis"><output id="regrowth"></output><div id="condition"></div><small id="population"></small><a id="wound-replay">Replay this cut</a></div>
+        <div class="diagnosis"><output id="regrowth"></output><div id="condition"></div><small id="population"></small><a id="wound-replay">Replay this cut</a>${isStatic ? "" : ' <a id="wound-map">Recovery map</a>'}</div>
       </div>
       <div class="context"><span id="sync"></span>${shared && !detail && g.config?.sponsor ? '<span class="wallet-session"><span id="wallet-account" hidden></span><button id="wallet-connect" class="text" type="button">Connect wallet</button></span>' : ""}<span id="receipt"></span>${!detail && !shared && !isStatic && (runs.length || q.has("local")) ? link("/shared", sandbox || runs[0]?.network === "sandbox" ? "Open shared sandbox" : "Open shared experiment") : ""}</div>
    </div>`;
@@ -639,6 +639,7 @@ export async function experiment(shared, id) {
           render($("#after"), b.s);
           focusCut = { ...cut, beforeCount: a.live };
           $("#wound-replay").href = site(url(cut, cut.step));
+          if ($("#wound-map")) $("#wound-map").href = site("/live?map="+g.id+"."+cut.seq);
           lens(0, $("#before"), cut);
           lens(1, $("#after"), cut);
           preview();

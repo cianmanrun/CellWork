@@ -91,6 +91,32 @@ def approve_erase(chain, job, payer, db, guard, call=r.rpc, network=r.sol.GENESI
     return {"request":request,"wire":wire}
 
 
+class RotationRPC:
+    """Reuse one authenticated HTTPS connection throughout the short blockhash lifetime."""
+    allowed={"getGenesisHash","getAccountInfo","getMinimumBalanceForRentExemption",
+        "getLatestBlockhash","getFeeForMessage","getBalance","simulateTransaction",
+        "getSignatureStatuses","getSignaturesForAddress","getEpochInfo","sendTransaction"}
+    def __init__(self,session,stop):
+        self.session=session
+        self.stop=stop
+        self.url=os.environ.get("SOLANA_RPC","https://api.mainnet-beta.solana.com")
+        check(urlparse(self.url).scheme=="https","HTTPS RPC required")
+    def __call__(self,method,*params):
+        check(method in self.allowed,"Unsupported RPC")
+        for i in range(1 if method=="sendTransaction" else 3):
+            check(not self.stop.is_set(),"Stopped")
+            try:
+                res=self.session.post(self.url,json={"jsonrpc":"2.0","id":1,"method":method,"params":params},
+                    timeout=(4,6),allow_redirects=False)
+                res.raise_for_status()
+                data=res.json()
+                check("result" in data and not data.get("error"),method+" rejected")
+                return data["result"]
+            except requests.RequestException:
+                if i>=2 or method=="sendTransaction":raise
+                self.stop.wait(0.8*(i+1))
+
+
 class ReadRPC:
     """Keep the verified HTTPS connection warm. No submission method exists here."""
     allowed = {"getGenesisHash", "getAccountInfo", "getFeeForMessage", "getBalance",
@@ -161,6 +187,7 @@ def serve(payer, chain, home, stop, log, across=False, research=False):
         from solders.keypair import Keypair
         import hashlib
         tables(db)
+        rotation_rpc=RotationRPC(node,stop)
         # Separate, reproducible, unfunded identity. Never issue a key to the server.
         actor = Keypair.from_seed(hashlib.sha256(b"CellWork/research/v1"+bytes(payer)[:32]).digest()) if research else None
         log("Cross-generation session. CW1 only. No new Bitcoin inscription.")
@@ -183,7 +210,7 @@ def serve(payer, chain, home, stop, log, across=False, research=False):
                         stage="Succession"
                         if last!=stage: log("Verifying extinction before creating the next state.")
                         last=stage
-                        new=next_state(db,live,payer,actor,guard,read,relay)
+                        new=next_state(db,live,payer,actor,guard,read,relay,rotation_rpc)
                         if new: log("Generation "+str(new["wireGeneration"])+" active. Initialization "+new["init"])
                         stop.wait(4)
                         continue

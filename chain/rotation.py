@@ -52,7 +52,22 @@ def known(db, base, p):
             and all(p[k]==base[k] for k in ("program","model","sponsor")))
 
 
-def prepare(db, p, payer, actor, guard, call=r.rpc, network=GENESIS):
+def reconcile_expiry(call,sig,state,deadline):
+    # Require a finalized tip beyond expiry, then query every source at or beyond that tip.
+    tip=call("getEpochInfo",FINAL)
+    if tip["blockHeight"]<=deadline+32:
+        return False
+    floor=tip["absoluteSlot"]
+    status=call("getSignatureStatuses",[sig],{"searchTransactionHistory":True})
+    check(status["context"]["slot"]>=floor and status["value"]==[None],"Prior signature requires review")
+    opts={**FINAL,"minContextSlot":floor}
+    account=call("getAccountInfo",state,{"encoding":"base64",**opts})
+    check(account["context"]["slot"]>=floor and account["value"] is None,"Existing successor state")
+    check(call("getSignaturesForAddress",state,{"limit":1,**opts})==[],"Existing successor history")
+    return True
+
+
+def prepare(db, p, payer, actor, guard, call=r.rpc, network=GENESIS, expired=None):
     """Only a fresh 16-byte account owned by the pinned program, plus its start and commitment."""
     number = p["generation"] - 2
     check(number>=2 and p["model"]=="cw5" and p["sponsor"]==str(payer.pubkey()),"Release mismatch")
@@ -65,12 +80,12 @@ def prepare(db, p, payer, actor, guard, call=r.rpc, network=GENESIS):
         memo += ":research:"+str(actor.pubkey())
     rent = call("getMinimumBalanceForRentExemption",16,FINAL)
     check(type(rent) is int and 0<rent<=1_200_000,"Rent outside approval")
+    bal=call("getBalance",p["sponsor"],CONF)["value"]
     block = call("getLatestBlockhash",CONF)["value"]
     state,tx=initialize(payer.pubkey(),Pubkey.from_string(p["program"]),number,
                         Hash.from_string(block["blockhash"]),rent,memo)
     cost=rent+FEE
     check(tx.verify_with_results()==[False,True] and call("getFeeForMessage",enc(tx.message),CONF)["value"]==FEE,"Unexpected fee")
-    bal=call("getBalance",p["sponsor"],CONF)["value"]
     check(bal>=cost+FLOOR,"SOL reserve")
     sim=call("simulateTransaction",enc(tx),{"encoding":"base64","sigVerify":False,**CONF,
         "accounts":{"addresses":[p["sponsor"],str(state)],"encoding":"base64"}})["value"]
@@ -80,6 +95,11 @@ def prepare(db, p, payer, actor, guard, call=r.rpc, network=GENESIS):
           base64.b64decode(b["data"][0])==struct.pack("<QQ",number,0),"Simulation debit or state changed")
     with db:
         db.execute("begin immediate")
+        if expired:
+            db.execute("create table if not exists expired_rotations as select * from rotations where 0")
+            cur=db.execute("insert into expired_rotations select * from rotations where parent=? and init=?",(p["state"],expired))
+            check(cur.rowcount==1,"Prior receipt changed")
+            db.execute("delete from rotations where parent=? and init=?",(p["state"],expired))
         spent=db.execute("select coalesce(sum(cost),0) from rotations").fetchone()[0]
         check(spent+cost<=STATE_CAP,"Rotation budget reached")
         check(not db.execute("select 1 from rotations where parent=?",(p["state"],)).fetchone(),"Already prepared")
@@ -117,11 +137,18 @@ def next_state(db,p,payer,actor,guard,read,relay,call=r.rpc,network=GENESIS):
     def pending():
         return db.execute("select init,state,wire,deadline,researcher from rotations where parent=?",(p["state"],)).fetchone()
     guard()
-    if not pending():
+    fresh=not pending()
+    if fresh:
         audit(p,read("runs/"+str(p["generation"])))
         guard()
         prepare(db,p,payer,actor,guard,call,network)
     sig,state,wire,deadline,researcher=pending()
+    def submit():
+        guard()
+        check(call("sendTransaction",wire,{"encoding":"base64","preflightCommitment":"confirmed","maxRetries":2})==sig,"Unexpected receipt")
+    if fresh:
+        submit()
+        return None
     check(call("getGenesisHash")==network,"Incorrect network")
     tx=Transaction.from_bytes(base64.b64decode(wire))
     tx.verify()
@@ -130,9 +157,12 @@ def next_state(db,p,payer,actor,guard,read,relay,call=r.rpc,network=GENESIS):
           and str(tx.message.account_keys[1])==state,"Rotation receipt mismatch")
     status=call("getSignatureStatuses",[sig],{"searchTransactionHistory":True})["value"][0]
     if not status:
-        check(call("getBlockHeight",FINAL)<=deadline,"Expired initialization. Reconcile before retry.")
-        guard()
-        check(call("sendTransaction",wire,{"encoding":"base64","preflightCommitment":"confirmed","maxRetries":2})==sig,"Unexpected receipt")
+        if reconcile_expiry(call,sig,state,deadline):
+            audit(p,read("runs/"+str(p["generation"])))
+            guard()
+            prepare(db,p,payer,actor,guard,call,network,expired=sig)
+            sig,state,wire,deadline,researcher=pending()
+        submit()
         return None
     check(status["err"] is None,"Initialization failed. Inspect receipt.")
     if status.get("confirmationStatus")!="finalized":

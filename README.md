@@ -52,7 +52,7 @@ To start a **shared local sandbox**, stop the server, run `node tools/admin.js o
 
 This experiment is independent of the authors of [Growing Neural Cellular Automata](https://distill.pub/2020/growing-ca/). See also this [separate demonstration](https://davidpreichert.github.io/neural-ca/demo.html). Neither is bundled or endorsed.
 
-### Live wall
+### Cut replays
 
 Open `/live` on the server or `/CellWork/live/` on Pages. New cuts appear first within a generation. Twelve observations fit on a page. Pausing, scrubbing or paging freezes the sequence anchor. New arrivals stay behind a notice until the viewer returns to the latest page. The feed checks the journal every 3.5 seconds while visible. It does not infer public activity between requests.
 

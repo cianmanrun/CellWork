@@ -226,6 +226,7 @@ footer,
   gap: 26px;
 }
 .wrap nav a {
+  white-space: nowrap;
   font-size: 13px;
   text-decoration: none;
   display: flex;
@@ -1089,6 +1090,15 @@ dialog::backdrop {
 #b {
   outline: 1px solid var(--line);
 }
+@media (min-width: 1051px) and (max-width: 1150px) {
+  .wrap nav {
+    gap: 18px;
+    margin-left: 8px;
+  }
+  .wrap {
+    gap: 16px;
+  }
+}
 @media (max-width: 1050px) {
   .wrap,
   main,
@@ -1130,7 +1140,21 @@ dialog::backdrop {
     font-size: 12px;
   }
   .wrap {
-    gap: 16px;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    gap: 8px 18px;
+  }
+  .wrap nav {
+    width: 100%;
+    order: 4;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .brand {
+    margin-right: auto;
+  }
+  .address {
+    max-width: 28%;
   }
   .socials {
     padding-left: 14px;
@@ -1198,23 +1222,6 @@ dialog::backdrop {
   main,
   footer {
     width: calc(100% - 44px);
-  }
-  .wrap {
-    flex-wrap: wrap;
-    padding-top: 14px;
-    gap: 8px 18px;
-  }
-  .wrap nav {
-    width: 100%;
-    order: 4;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .brand {
-    margin-right: auto;
-  }
-  .address {
-    max-width: 28%;
   }
   main:not(:has(.opening)) {
     padding-top: 38px;
@@ -1811,7 +1818,8 @@ dialog::backdrop {
     flex-wrap: nowrap;
   }
   .wrap nav a {
-    font-size: clamp(9px, 2.85vw, 12px);
+    font-size: clamp(9px, 3.2vw - 1.5px, 12px);
+    letter-spacing: -0.05em;
   }
   .wrap .address code {
     font-size: 10px;
@@ -1821,9 +1829,6 @@ dialog::backdrop {
 }
 @media (max-width: 365px) {
   .wrap .address code {
-    font-size: 9px;
-  }
-  .wrap nav a {
     font-size: 9px;
   }
 }

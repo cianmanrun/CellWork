@@ -66,10 +66,16 @@ with tempfile.TemporaryDirectory() as d:
                 p.set_viewport_size({"width":width,"height":900})
                 assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
                 assert p.evaluate("new Set(Array.from(document.querySelectorAll('nav a'),a=>a.offsetTop)).size===1"),width
+                assert p.locator("nav a").evaluate_all("""links=>links.every(a=>{
+                    const range=document.createRange();
+                    range.selectNodeContents(a);
+                    return range.getClientRects().length===1 && a.getBoundingClientRect().right<=innerWidth;
+                })"""),width
                 assert p.locator("#wall-grid").evaluate("el=>getComputedStyle(el).gridTemplateColumns.split(' ').length")==cols
                 if width==390:p.screenshot(path="test-results/wall-mobile.png")
             first.get_by_text("Full replay").click()
             p.wait_for_url("**/generations/1/replay?step=*&event=15")
+            expect(p.locator('nav [aria-current]')).to_have_text('Replays')
             p.go_back()
             expect(p.locator(".play").first).to_be_enabled(timeout=12000)
             cards.first.get_by_text("Verify").click()

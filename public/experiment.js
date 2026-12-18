@@ -263,7 +263,7 @@ export async function experiment(shared, id) {
         <dl>${stat("Model", modelText(model.version)) + stat("Generation", g ? String(g.id) : "Local trial") + stat("Time per step", (shared && !sandbox && !community ? "≈ " : "") + tickMs + " ms") + stat("First cell", "(80, 48)") + stat("Grid size", "160 × 96") + stat("Selection", "", "selected")}</dl>
         <dl>${stat("Network layers", model.repair ? "4 → 12 → 2 + 7 → 12 → 1" : model.shape ? "4 → 12 → 2 + shape" : active ? "4 → 12 → 2" : "3 → 5 → 1") + stat("Cell data", (model.shape ? 5 : fields.length) + " × uint8") + stat("Neighbors", "8") + stat("Cells changed", "", "changes") + stat(active ? "Firing cells" : "Area covered", "", "signal") + stat("Model SHA-256", `<button id="fingerprint" class="text" title="Copy model SHA-256">${checksum.slice(0, 8)}…${checksum.slice(-6)}</button>`)}</dl>
       </div>
-      <div class="resources">${link("/methods", "Read the methods")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
+      <div class="resources">${link("/methods", "How it works")}${link("/generations", "Compare models")}${link("/verify" + (g ? "?id=" + g.id : ""), "Verify a run")}${link("/engine.js", "Simulation source")}</div>
     </section>`);
   const recordView = shared ? mountRecords(url) : null;
   if (["#cuts", "#origin", "#inherit"].includes(location.hash))

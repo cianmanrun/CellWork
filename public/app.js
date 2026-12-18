@@ -5,9 +5,9 @@ import { archive, replay, verify, methods } from "./research.js";
 import { library } from "./records.js";
 const nav = [
   ["/", "Experiment"],
-  ["/live", "Live"],
+  ["/live", "Replays"],
   ["/generations", "Generations"],
-  ["/methods", "Methods"],
+  ["/methods", "How it works"],
   ["/verify", "Verify"],
   ["/models", "Models"],
 ];
@@ -16,9 +16,11 @@ const active =
     ? "/"
     : path === "/training"
       ? "/models"
-      : path.startsWith("/generations") || path === "/replay"
-        ? "/generations"
-        : path;
+      : path === "/replay" || path.endsWith("/replay")
+        ? "/live"
+        : path.startsWith("/generations/")
+          ? "/generations"
+          : path;
 $("header").innerHTML =
   `<div class="wrap"><a class="brand" href="${site("/")}"><img src="${site("/brand/CellWork.svg")}" width="30" height="30" alt="">CellWork</a></div>`;
 $("nav").innerHTML = nav
@@ -66,4 +68,6 @@ if (path !== "/")
     "CellWork · " +
     (path === "/training"
       ? "Training"
-      : nav.find(([p]) => p === active)?.[1] || "Research");
+      : path === "/privacy"
+        ? "Privacy"
+        : nav.find(([p]) => p === active)?.[1] || "Research");

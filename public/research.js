@@ -308,7 +308,7 @@ export async function methods() {
     );
   main(
     title(
-      "Methods",
+      "How it works",
       "How does a colony repair a hole when no single cell can see the whole thing? Try growing one step at a time.",
     ) +
       `<div class="controls">${["Growth", "Damage", "Recovery", "Replay", "Training"].map((v, i) => link("#" + ["rule", "damage", "recovery", "replay", "training"][i], v)).join(" · ")}</div>` +

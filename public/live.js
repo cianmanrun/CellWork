@@ -134,15 +134,15 @@ function player(el, e, hold) {
   };
 }
 export async function live() {
-  main(`<section id="wall"><div class="wall-head"><div><h1>Live wall</h1>
- <p>One window per cut. Watch the surviving cells try to close the gap.</p></div>
- <div class="wall-controls"><select aria-label="Generation" id="generation"></select><button id="follow">Pause feed</button></div></div>
+  main(`<section id="wall"><div class="wall-head"><div><h1>Cut replays</h1>
+ <p>Replay each cut in slow motion and see which cells grew back.</p></div>
+ <div class="wall-controls"><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
  <div class="wall-bar"><span id="wall-status" role="status">Reading the journal…</span><span id="wall-page"></span></div>
  <button id="pending" hidden></button><div id="wall-grid"></div>
  <div class="wall-bottom"><span id="wall-total"></span><div id="wall-pages" hidden><button id="wall-prev">Previous</button><button id="wall-next">Next</button></div></div>
- <div class="wall-note"><h2>Reading a window</h2><p>The dashed square marks the eraser. Each replay slows down the exact model steps around a cut. Drag the timeline to compare the cells just before and after impact.</p>
- <p>A wound counts as healed when at least 90% of the erased sites are alive for three consecutive steps. Another cut across the wound interrupts that measurement. Each window shows up to 32 steps after impact. Full replay opens the entire colony. Verify reruns the journal from one cell.</p>
- <p>${link("/", "Return to the experiment")} · ${link("/methods", "Read the methods")}</p></div></section>`);
+ <div class="wall-note"><h2>How to read a replay</h2><p>The dashed square marks the eraser. Each replay slows down the exact model steps around a cut. Drag the timeline to compare the cells just before and after impact.</p>
+ <p>A wound counts as healed when at least 90% of the erased sites are alive for three consecutive steps. Another cut across the wound interrupts that measurement. Each replay shows up to 32 steps after impact. Full replay opens the entire colony. Verify reruns the journal from one cell.</p>
+ <p>${link("/", "Return to the experiment")} · ${link("/methods", "How it works")}</p></div></section>`);
   const status = $("#wall-status"),
     grid = $("#wall-grid"),
     select = $("#generation"),
@@ -188,7 +188,7 @@ export async function live() {
     pending.textContent = newer
       ? "New generation · View latest"
       : n + " new cut" + (n === 1 ? "" : "s") + " · Show latest";
-    follow.textContent = page > 1 || paused ? "Show latest" : "Pause feed";
+    follow.textContent = page > 1 || paused ? "Show latest" : "Pause updates";
     const network = networkLabel(g.network);
     status.textContent = [
       g.stop !== null
@@ -196,8 +196,8 @@ export async function live() {
         : !g.synced
           ? "Syncing"
           : paused || page > 1
-            ? "Feed paused"
-            : "Following",
+            ? "Updates paused"
+            : "Checking for new cuts",
       network,
       ...(total ? ["Slow replay"] : []),
     ].join(" · ");

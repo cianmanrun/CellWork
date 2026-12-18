@@ -59,7 +59,7 @@ export async function training() {
  <div class="controls"><button id="parent-check">Replay parent journal</button><button id="report-save">Download training log</button>${link("/cw5-parent.json", "Parent journal")}</div>
  <output id="parent-result" role="status"></output>
  <details><summary>Fingerprints and training inputs</summary><p>Training log SHA-256<br><code>${m.trainingLog}</code></p><p>Source journal digest<br><code>${parent.digest}</code></p>${log.inputs.map((r) => `<p>Cut #${r.seq} · Step ${fmt(r.step)}<br><code>${r.state}</code></p>`).join("")}</details>
- <p>${link("/models", "Models")} · ${link("/verify?model=cw5", "Verify weights")} · ${link("/methods#training", "Methods")}</p></section>`,
+ <p>${link("/models", "Models")} · ${link("/verify?model=cw5", "Verify weights")} · ${link("/methods#training", "How training works")}</p></section>`,
   );
   const levels = log.epochs.map((e) => Math.log10(e.loss)),
     lo = Math.min(...levels),

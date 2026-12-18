@@ -183,7 +183,7 @@ def run(pw,kind):
         mob.tap('#activity button.seed')
         expect(mob.locator('#grid')).to_be_in_viewport()
         mob.tap('nav a[href*=methods]')
-        expect(mob.locator('h1')).to_have_text('Methods')
+        expect(mob.locator('h1')).to_have_text('How it works')
         mob.evaluate("localStorage.setItem('language','zh')")
         for route in ['/','/models','/verify?model=cw5','/methods','/verify','/generations','/shared','/privacy','/missing','/generations/1/replay?event=1&step='+str(data['step'])]:
             go(mob,route)

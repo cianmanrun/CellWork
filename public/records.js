@@ -24,7 +24,7 @@ import { elapsed } from "./clock.js";
 import { shortAddress, outcome, ranks } from "./attribution.js";
 
 export const logPanel = () => `<section id="cuts" class="cutbook">
-  <div class="book-head"><h2>Erase history</h2><div class="book-controls">${link("/live", "Live wall")}
+  <div class="book-head"><h2>Erase history</h2><div class="book-controls">${link("/live", "Watch replays")}
   <label>View <select id="cut-order"><option value="latest">Latest cuts</option><option value="damage">Most damage</option><option value="slow">Longest repairs</option><option value="mine">My cuts</option><option value="rank">Leaderboard</option></select></label>
   <input type="search" id="cut-search" aria-label="Search by cut number or address" placeholder="Cut # or wallet" maxlength="90"></div></div>
   <div id="cut-info"></div><div id="events" class="cut-table"></div>

@@ -107,7 +107,13 @@ export async function quote(g, p) {
   const { blockhash, lastValidBlockHeight } = (
     await rpc("getLatestBlockhash", { commitment: "confirmed" })
   ).value;
-  const msg = message({ ...p, ...g.config, blockhash, generation: g.id });
+  const msg = message({
+    ...p,
+    ...g.config,
+    sponsor: g.config.sponsor,
+    blockhash,
+    generation: g.id,
+  });
   const fee = (
     await rpc("getFeeForMessage", Buffer.from(msg).toString("base64"), {
       commitment: "confirmed",
@@ -117,8 +123,9 @@ export async function quote(g, p) {
   return { blockhash, lastValidBlockHeight, fee };
 }
 export async function submit(g, p) {
+  if (g.config.sponsor) throw Error("sponsor required");
   const raw = Buffer.from(p.raw, "base64"),
-    msg = message({ ...p, ...g.config, generation: g.id });
+    msg = message({ ...p, ...g.config, sponsor: undefined, generation: g.id });
   const sig = await verifySigned(raw, msg, p.actor);
   if (
     (await rpc("sendTransaction", p.raw, {

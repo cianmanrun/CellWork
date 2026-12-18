@@ -24,6 +24,7 @@ const html = fs
 for (const route of [
   "",
   "methods",
+  "models",
   "generations",
   "verify",
   "privacy",

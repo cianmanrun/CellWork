@@ -1,0 +1,328 @@
+import {
+  $,
+  all,
+  fmt,
+  dt,
+  site,
+  link,
+  esc,
+  copy,
+  manifest,
+  grid,
+  get,
+  main,
+  load,
+  compute,
+  render,
+  title,
+} from "./ui.js";
+import { elapsed } from "./clock.js";
+import { shortAddress, outcome, ranks } from "./attribution.js";
+
+export const logPanel = () => `<section id="cuts" class="cutbook">
+  <div class="book-head"><h2>Erase history</h2><div class="book-controls">
+  <label>View <select id="cut-order"><option value="latest">Latest cuts</option><option value="damage">Most damage</option><option value="slow">Longest repairs</option><option value="mine">My cuts</option><option value="rank">Leaderboard</option></select></label>
+  <input type="search" id="cut-search" aria-label="Search by cut number or address" placeholder="Cut # or wallet" maxlength="90"></div></div>
+  <div id="cut-info"></div><div id="events" class="cut-table"></div>
+  <div class="book-foot"><span id="cut-count"></span><div id="cut-pages"><button id="cut-prev">Previous</button><button id="cut-next">Next</button></div></div>
+</section>`;
+const mine = new Set();
+try {
+  for (const id of JSON.parse(localStorage.getItem("cellwork-my-cuts") || "[]"))
+    mine.add(id);
+} catch {}
+export function remember(id) {
+  if (mine.has(id)) return;
+  mine.add(id);
+  try {
+    localStorage.setItem(
+      "cellwork-my-cuts",
+      JSON.stringify([...mine].slice(-500)),
+    );
+  } catch {}
+}
+function explorer(e, network) {
+  if (!e.tx) return "";
+  const cluster =
+    network === "mainnet-beta" ? "" : "?cluster=" + encodeURIComponent(network);
+  return link(
+    "https://explorer.solana.com/tx/" + encodeURIComponent(e.tx) + cluster,
+    "Transaction",
+  );
+}
+export function mountRecords(url) {
+  let page = 0,
+    stamp = "",
+    g,
+    r,
+    contributions = new Map();
+  const size = 8,
+    box = $("#events"),
+    order = $("#cut-order"),
+    search = $("#cut-search");
+  let models = [];
+  const update = (data, state) => {
+    g = data;
+    r = state;
+    const key = [g.id, g.count, g.stop, r.recovered, r.hits.at(-1)?.end].join(
+      "/",
+    );
+    if (key !== stamp) {
+      stamp = key;
+      credits();
+      draw();
+    }
+  };
+  function credits() {
+    if (!g || !g.digest) return;
+    for (const item of models.filter(
+      (item) => item.sourceDigest === g.digest,
+    )) {
+      for (const input of item.inputs || [])
+        contributions.set(input.seq, item.id.toUpperCase());
+    }
+  }
+  manifest()
+    .then((m) => {
+      models = m.models;
+      credits();
+      if (contributions.size) draw();
+    })
+    .catch(() => {});
+  function draw() {
+    if (!g) return;
+    const hits = new Map(r.hits.map((h) => [h.seq, h])),
+      q = search.value.trim().toLowerCase().replace(/^#/, ""),
+      mode = order.value;
+    const ranked = mode === "rank";
+    const records = ["sandbox", "community"].includes(g.network)
+      ? g.events.map(({ actor, tx, ...e }) => e)
+      : g.events;
+    const score = ranked ? ranks(records, hits, g) : [];
+    let rows = ranked
+      ? score.filter((a) => a.address.toLowerCase().includes(q))
+      : records.filter(
+          (e) =>
+            !q ||
+            String(e.seq) === q ||
+            e.actor?.toLowerCase().includes(q) ||
+            e.tx?.toLowerCase().includes(q),
+        );
+    const duration = (e) => Math.max(0, (hits.get(e.seq)?.end ?? 0) - e.step);
+    if (!ranked) {
+      if (mode === "mine")
+        rows = rows.filter((e) => mine.has(e.id) || mine.has(e.tx));
+      if (mode === "slow") rows = rows.filter((e) => duration(e) > 0);
+      rows.sort(
+        (a, b) =>
+          (mode === "slow"
+            ? duration(b) - duration(a)
+            : mode === "damage"
+              ? b.removed - a.removed
+              : 0) || b.seq - a.seq,
+      );
+    }
+    const count = rows.length;
+    page = Math.max(0, Math.min(page, Math.ceil(count / size) - 1));
+    const lo = page * size,
+      part = rows.slice(lo, lo + size);
+    const labels = ranked
+      ? [
+          "Rank",
+          "Wallet",
+          "Cuts",
+          "Cells erased",
+          "Largest cut",
+          "Longest repair",
+        ]
+      : [
+          "Cut",
+          "Time · UTC",
+          "Participant",
+          "Region · px",
+          "Erased",
+          "Outcome",
+          "Record",
+        ];
+    const header =
+      '<div class="cut-head">' +
+      labels.map((s) => "<span>" + s + "</span>").join("") +
+      "</div>";
+    const notes = ranked
+      ? "Wallet totals for this generation. Guests are not combined into a single competitor."
+      : mode === "mine"
+        ? "Cuts submitted on this device. Clearing browser storage clears this filter."
+        : "Generation " +
+          g.id +
+          " · " +
+          g.model.toUpperCase() +
+          " · " +
+          (g.network === "community" ? "Off-chain" : g.network);
+    $("#cut-info").textContent = notes;
+    box.classList.toggle("ranking", ranked);
+    if (!count)
+      box.innerHTML =
+        '<p class="empty-book">' +
+        (q
+          ? "No matching records."
+          : ranked
+            ? "No wallet-attributed cuts in this generation."
+            : mode === "mine"
+              ? "No cuts saved on this device."
+              : mode === "slow"
+                ? "No completed repairs yet."
+                : "Every recorded cut will appear here.") +
+        "</p>";
+    else if (ranked)
+      box.innerHTML =
+        header +
+        part
+          .map(
+            (a) =>
+              `<div class="entry"><span>#${score.indexOf(a) + 1}</span><button class="text" data-address="${esc(a.address)}" title="${esc(a.address)}">${esc(shortAddress(a.address))}</button><span>${fmt(a.cuts)} cuts</span><strong>${fmt(a.total)} cells</strong><span>Peak ${fmt(a.peak)}</span><span>${a.final ? "Final blow" : a.longest ? a.longest + " steps" : "No repair"}</span></div>`,
+          )
+          .join("");
+    else
+      box.innerHTML =
+        header +
+        part
+          .map((e) => {
+            const h = hits.get(e.seq),
+              done = outcome(e, h, g);
+            const time = dt(g.started + elapsed(g.config, e.step));
+            const subject = e.actor
+              ? `<button class="text" data-address="${esc(e.actor)}" title="${esc(e.actor)}">${esc(shortAddress(e.actor))}</button>`
+              : "Guest";
+            const credit = contributions.get(e.seq);
+            return `<div class="entry"><span class="cut-no">#${String(e.seq).padStart(3, "0")}<small>Step ${fmt(e.step)}</small></span>
+ <time title="${time}">${g.network === "community" ? "" : "≈"}${time.slice(11, 19)}<small>${time.slice(0, 10)}</small></time>
+ <span class="subject">${subject}${mine.has(e.id) || mine.has(e.tx) ? "<small>This device</small>" : ""}${credit ? "<small>Trained " + esc(credit) + "</small>" : ""}</span>
+ <span class="area">${e.size} × ${e.size}<small>x ${e.x} · y ${e.y}</small></span>
+ <strong class="loss">−${fmt(e.removed)}<small>cells</small></strong>
+ <span class="effect">${done}${g.reason === "extinct" && g.count === e.seq && e.step < g.stop ? "<small>Last cut · " + fmt(g.stop - e.step) + " steps before death</small>" : ""}</span>
+ <span class="row-links">${link(url(e, e.step), "Replay") + link("/verify?id=" + g.id + "&event=" + e.seq, "Verify")}${explorer(e, g.network)}<button type="button" data-share="${e.seq}" class="text">Share</button></span></div>`;
+          })
+          .join("");
+    $("#cut-count").textContent =
+      (count ? fmt(lo + 1) + "–" + fmt(lo + part.length) + " of " : "") +
+      fmt(count) +
+      (ranked ? " wallet" : " cut") + (count===1?"":"s");
+    $("#cut-pages").hidden = count <= size;
+    $("#cut-prev").disabled = page === 0;
+    $("#cut-next").disabled = lo + size >= count;
+  }
+  order.onchange = search.oninput = () => {
+    page = 0;
+    draw();
+  };
+  $("#cut-prev").onclick = () => {
+    page--;
+    draw();
+  };
+  $("#cut-next").onclick = () => {
+    page++;
+    draw();
+  };
+  box.onclick = (e) => {
+    const a = e.target.closest("button");
+    if (!a) return;
+    if (a.dataset.address) {
+      search.value = a.dataset.address;
+      order.value = "latest";
+      page = 0;
+      draw();
+      return;
+    }
+    const event = g.events[Number(a.dataset.share) - 1];
+    if (event)
+      copy(
+        new URL(site(url(event, event.step)), location.origin).href,
+        "Replay link copied",
+      );
+  };
+  return update;
+}
+const names = {
+  cw1: "Seed propagation",
+  cw2: "Wound training",
+  cw3: "Excitable tissue",
+  cw4: "Shape experiment",
+};
+const blurbs = {
+  cw1: "One cell passes energy to its neighbors. This is the baseline for every later comparison.",
+  cw2: "Training adds two damaged states from CW1 to test how cells repair a wound.",
+  cw3: "Energy, excitation and rest interact. A gap can close even when the colony has lost its energy source.",
+  cw4: "An archived experiment with two extra channels for distance from the seed and a learned growth boundary.",
+};
+export async function library() {
+  const [m, refs, runs] = await Promise.all([
+    manifest(),
+    get("/inscriptions.json"),
+    get("/api/runs").catch(() => null),
+  ]);
+  const list = m.models.filter((x) => /^cw[1-9][0-9]*$/.test(x.id));
+  const active = runs?.find((g) => g.stop === null)?.model;
+  const registered = (item) =>
+    /^[a-f0-9]{64}i[0-9]+$/.test(refs[item.id]?.id || "") &&
+    /^[a-f0-9]{64}$/.test(refs[item.id]?.sha || "");
+  main(
+    title(
+      "Models",
+      "A model defines the rules. A generation is one run of those rules. Each specimen below grows from one cell for 100 steps without a cut.",
+    ) +
+      `<div class="library-tools"><span>${list.length} models · ${list.filter(registered).length} Bitcoin inscriptions</span><label>Show <select id="models-filter"><option value="all">All models</option><option value="btc">Inscribed</option><option value="open">Not inscribed</option></select></label></div>
+ <div id="catalogue"></div><p hidden id="models-empty">No matching models. ${link("/verify", "Check a run")}</p>`,
+  );
+  const catalogue = $("#catalogue");
+  for (const item of [...list].sort(
+    (a, b) =>
+      Number(b.id === active) - Number(a.id === active) ||
+      b.id.slice(2) - a.id.slice(2),
+  )) {
+    const id = item.id,
+      ref = refs[id],
+      registeredHere = registered(item),
+      generations = runs?.filter((g) => g.model === id);
+    const card = document.createElement("article");
+    card.className = "model-row";
+    card.dataset.inscribed = registeredHere ? "btc" : "open";
+    catalogue.append(card);
+    try {
+      const model = await load(id, item.sha),
+        state = await compute(model, [], 100);
+      const parent = list.find((entry) => entry.sha === model.parent)?.id;
+
+      card.innerHTML = `<figure>${grid("specimen-" + id)}<figcaption>Step 100 · ${fmt(state.live)} living</figcaption></figure>
+ <div><div class="label">${id.toUpperCase()}${id === active ? " · Active generation" : ""}</div><h2>${esc(names[id] || "Trained successor")}</h2>
+ <p>${esc(blurbs[id] || "A new rule trained on the surviving boundaries of recorded wounds.")}</p>
+ <div class="model-meta"><span>${parent ? "Parent " + parent.toUpperCase() : "Root model"}</span><span>${fmt(item.bytes)} B weights</span><span>${generations ? generations.map((g) => link("/generations/" + g.id, "Gen " + g.id)).join(" · ") || "No shared runs" : "Run index unavailable"}</span></div>
+ <div class="model-meta"><span>Bitcoin</span>${registeredHere ? link("https://ordinals.com/inscription/" + ref.id, esc(ref.id.slice(0, 10) + "…" + ref.id.slice(-7))) : "Not inscribed"}</div>
+ <details><summary>Weights &amp; provenance</summary><code>Model SHA-256 · ${esc(item.sha)}</code>
+ ${registeredHere ? "<code>Inscription ID · " + esc(ref.id) + "</code><code>Payload SHA-256 · " + esc(ref.sha) + "</code>" : ""}
+ ${item.sourceDigest ? "<code>Parent record · " + esc(item.sourceDigest) + "</code>" : ""}
+ ${(item.inputs || []).map((row) => "<code>Training cut #" + Number(row.seq) + " · Step " + Number(row.step) + " · " + esc(row.state) + "</code>").join("")}
+ ${link("/models.json", "Training manifest")} · ${link("/" + id + ".json", "Weights JSON")}</details>
+ <div class="model-links">${link("/generations?left=" + (parent || "cw2") + "&right=" + id + "#compare-models", "Compare")}${link("/verify?model=" + id, "Verify weights")}</div></div>`;
+      render($("#specimen-" + id), state.s);
+    } catch {
+      card.textContent =
+        id.toUpperCase() + " · Failed to verify model weights.";
+    }
+  }
+  const filter = $("#models-filter");
+  filter.onchange = () => {
+    const cards = all(".model-row");
+    cards.forEach(
+      (c) =>
+        (c.hidden =
+          filter.value !== "all" && filter.value !== c.dataset.inscribed),
+    );
+    $("#models-empty").hidden = cards.some((c) => !c.hidden);
+  };
+  filter.value = ["btc", "open"].includes(
+    new URLSearchParams(location.search).get("filter"),
+  )
+    ? new URLSearchParams(location.search).get("filter")
+    : "all";
+  filter.onchange();
+}

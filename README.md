@@ -12,7 +12,7 @@ A cell holds resource, excitation and refractory debt. A learned local function 
 
 ## GitHub Pages
 
-[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, four models, Methods and imported run verification work on this static host. The hosted build uses PUBLIC_API_ORIGIN for shared records and project identity. Without that setting Pages uses public/links.json and local runs only. The standalone chain service is separate. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
+[Open the browser edition](https://cianmanrun.github.io/CellWork/). Local growth, erasure, replay links, four models, Methods and imported run verification work on this static host. The hosted build uses PUBLIC_API_ORIGIN for shared records and project identity. Without that setting Pages uses public/links.json and local runs only. The hosted service can activate [sponsored Solana generations](docs/sponsored-release.md) after a verified Bitcoin release. The standalone server remains available for self-hosting. Only publish confirmed project links. Run `node tools/pages.js` then `python tests/pages.py` to check the project subpath locally. Run `npm run build` again before serving the Node distribution.
 
 ## Run
 

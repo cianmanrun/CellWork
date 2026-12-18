@@ -1,4 +1,4 @@
-// A single legacy Solana instruction. No transfers, lookup tables or extra signers.
+// A single legacy Solana instruction. No transfers, lookup tables or optional instructions.
 const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 export function decode(s) {
   if (typeof s !== "string" || !s.length || s.length > 560)
@@ -36,6 +36,7 @@ export function pub(s) {
   return b;
 }
 export function message({
+  sponsor,
   actor,
   state,
   program,
@@ -51,6 +52,28 @@ export function message({
   v.setBigUint64(0, BigInt(generation), true);
   v.setBigUint64(8, BigInt(seq), true);
   data.set([x, y, size], 16);
+  if (sponsor) {
+    if (new Set([sponsor, actor, state, program]).size !== 4)
+      throw Error("duplicate key");
+    return Uint8Array.of(
+      2,
+      1,
+      1,
+      4,
+      ...pub(sponsor),
+      ...pub(actor),
+      ...pub(state),
+      ...pub(program),
+      ...pub(blockhash),
+      1,
+      3,
+      2,
+      2,
+      1,
+      24,
+      ...data,
+    );
+  }
   return Uint8Array.of(
     1,
     0,
@@ -98,4 +121,25 @@ export async function verifySigned(raw, msg, actor) {
   if (!(await crypto.subtle.verify("Ed25519", key, raw.slice(1, 65), msg)))
     throw Error("signature");
   return encode(raw.slice(1, 65));
+}
+
+export async function verifyPartial(raw, msg, actor) {
+  if (
+    msg[0] !== 2 ||
+    raw.length !== 129 + msg.length ||
+    raw[0] !== 2 ||
+    raw.slice(1, 65).some(Boolean) ||
+    msg.some((v, i) => raw[129 + i] !== v)
+  )
+    throw Error("message");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    pub(actor),
+    "Ed25519",
+    false,
+    ["verify"],
+  );
+  if (!(await crypto.subtle.verify("Ed25519", key, raw.slice(65, 129), msg)))
+    throw Error("signature");
+  return encode(raw.slice(65, 129));
 }

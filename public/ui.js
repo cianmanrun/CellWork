@@ -18,7 +18,7 @@ export function site(url) {
       (dynamic[3] ? "&" + dynamic[3].slice(1) : "")
     );
   const route = url.replace(
-    /^\/(methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
+    /^\/(models|methods|shared|generations|privacy|verify|replay)(?=[?#]|$)/,
     "/$1/",
   );
   return base + route;

@@ -2,11 +2,13 @@ import { $, path, site, link, main, error, title } from "./ui.js";
 import { identity } from "./identity.js";
 import { experiment } from "./experiment.js";
 import { archive, replay, verify, methods } from "./research.js";
+import { library } from "./records.js";
 const nav = [
   ["/", "Experiment"],
   ["/generations", "Generations"],
   ["/methods", "Methods"],
   ["/verify", "Verify"],
+  ["/models", "Models"],
 ];
 const active =
   path === "/shared"
@@ -28,6 +30,7 @@ main('<p class="loading" role="status">Loading experiment…</p>');
 async function route() {
   const id = Number(path.split("/")[2]);
   if (path === "/" || path === "/shared") return experiment(path === "/shared");
+  if (path === "/models") return library();
   if (path === "/methods") return methods();
   if (path === "/verify") return verify();
   if (path === "/generations") return archive();

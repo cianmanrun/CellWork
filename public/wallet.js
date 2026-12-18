@@ -1,5 +1,5 @@
 import { get, btn, stat, esc, on, $, notice } from "./ui.js";
-import { message, verifySigned } from "./wire.js";
+import { message, verifySigned, verifyPartial } from "./wire.js";
 const wallets = new Set();
 const api = {
   register(...items) {
@@ -48,9 +48,17 @@ async function bounded(p) {
 export async function receipt(feedback) {
   const pending = JSON.parse(localStorage.getItem(key) || "null");
   if (!pending) return false;
-  const { sig, height } = pending;
+  let { sig, height } = pending;
   for (let i = 0; i < 12; i++) {
-    const r = await get("/api/receipt?tx=" + sig);
+    const r = await get(
+      "/api/receipt?" + (sig ? "tx=" + sig : "request=" + pending.request),
+    );
+    if (!sig && r.sig) {
+      sig = r.sig;
+      pending.sig = sig;
+      localStorage.setItem(key, JSON.stringify(pending));
+      localStorage.setItem("cellwork-last-" + pending.generation, sig);
+    }
     if (
       r.status === "failed" ||
       (r.status === "unknown" && r.height > height)
@@ -69,7 +77,7 @@ export async function receipt(feedback) {
         ? "Confirmed"
         : "Checking original transaction") +
         " · " +
-        sig.slice(0, 10) +
+        (sig || pending.request).slice(0, 10) +
         "…",
     );
     await new Promise((f) => setTimeout(f, 1200));
@@ -108,6 +116,7 @@ export async function wallet(g, p, feedback) {
     const account = accounts.find((a) => a.chains.includes(chain));
     if (!account) throw Error("network");
     p.actor = account.address;
+    const sponsor = g.config.sponsor;
     const quote = await get("/api/quote", p);
     const ok = await choose(
       "Review transaction",
@@ -118,9 +127,16 @@ export async function wallet(g, p, feedback) {
         stat("Generation", g.id) +
         stat("Region", p.x + ", " + p.y + " · " + p.size + " × " + p.size) +
         stat("Preview · living cells", p.preview) +
-        stat("Fee", quote.fee + " lamports") +
+        stat("Network fee", quote.fee + " lamports") +
+        (sponsor
+          ? stat("Paid by CellWork", esc(sponsor)) + stat("Your cost", "0 SOL")
+          : "") +
         "</dl><p>" +
-        "One erase instruction. The number of affected cells can change before finalization. Network fees may apply on failure." +
+        "One erase instruction. The number of affected cells can change before finalization. " +
+        (sponsor
+          ? "Your signature authorizes only this cut. Your wallet pays no fee."
+          : "Network fees may apply on failure.") +
+        "" +
         "</p>",
       ["Sign and submit"],
     );
@@ -137,23 +153,46 @@ export async function wallet(g, p, feedback) {
       w.features["solana:signTransaction"].signTransaction({
         account,
         chain,
-        transaction: Uint8Array.of(1, ...new Uint8Array(64), ...msg),
+        transaction: Uint8Array.of(
+          msg[0],
+          ...new Uint8Array(64 * msg[0]),
+          ...msg,
+        ),
       }),
     );
-    const sig = await verifySigned(raw, msg, p.actor);
+    const proof = await (sponsor ? verifyPartial : verifySigned)(
+      raw,
+      msg,
+      p.actor,
+    );
     if (
       !w.accounts.some((a) => a.address === p.actor && a.chains.includes(chain))
     )
       throw Error("changed");
-    localStorage.setItem(
-      key,
-      JSON.stringify({ sig, height: fresh.lastValidBlockHeight }),
-    );
-    localStorage.setItem("cellwork-last-" + g.id, sig);
+    const pending = {
+      height: fresh.lastValidBlockHeight,
+      generation: g.id,
+      ...(sponsor ? { request: proof } : { sig: proof }),
+    };
+    localStorage.setItem(key, JSON.stringify(pending));
+    if (!sponsor) localStorage.setItem("cellwork-last-" + g.id, proof);
     try {
-      await get("/api/send", { ...p, raw: btoa(String.fromCharCode(...raw)) });
-    } catch {
-      /* Query by the original signature even if the HTTP response was lost. */
+      const result = await get("/api/send", {
+        ...p,
+        raw: btoa(String.fromCharCode(...raw)),
+      });
+      if (sponsor && result.sig) {
+        pending.sig = result.sig;
+        localStorage.setItem(key, JSON.stringify(pending));
+        localStorage.setItem("cellwork-last-" + g.id, result.sig);
+      }
+    } catch (err) {
+      if (sponsor && err.message === "Sponsorship unavailable") {
+        localStorage.removeItem(key);
+        feedback("No fee sponsored. Refresh the selection and try again.");
+        return false;
+      }
+      // If submission was interrupted, resolve the original request by its signature.
     }
     return await receipt(feedback);
   } catch (e) {

@@ -11,6 +11,10 @@ export async function init(sql, sha) {
    generation integer references cellwork.runs(id), seq integer, uid uuid unique,
    payload text not null, primary key(generation,seq))`;
     await tx`create table if not exists cellwork.limits (client text primary key, until_ms bigint not null)`;
+    await tx`create table if not exists cellwork.sponsored (
+      request text primary key, sig text unique not null, amount integer not null, actor text not null,
+      client text not null, created bigint not null, generation integer not null, seq integer not null)`;
+    await tx`create index if not exists sponsor_window on cellwork.sponsored(created)`;
     await tx`insert into cellwork.runs(id,sha,started) values(1,${sha},floor(extract(epoch from clock_timestamp())*1000)) on conflict do nothing`;
   });
 }

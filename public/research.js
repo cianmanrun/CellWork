@@ -70,7 +70,7 @@ export async function archive() {
       "Each generation starts with one pixel. See what happens when you change the size of a cut or give two colonies different rules for growing back.",
     ) +
       `<div class="row"><label for="filter">Shared records</label><select id="filter"><option>All runs</option><option>Active</option><option>Ended</option></select></div>
- <div id="records"></div>${assay()}<section><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW3 learned from examples of injured CW2 colonies. Does it heal faster? Check how many cells survive and how long each cut takes to close.</p>
+ <div id="records"></div>${assay()}<section id="compare-models"><h2>Compare two models</h2><p>Give two versions of the network exactly the same cuts. CW3 learned from examples of injured CW2 colonies. Does it heal faster? Check how many cells survive and how long each cut takes to close.</p>
  <div class="controls"><select id="sample" aria-label="Damage series"><option>A new cut</option><option>Cuts used in training</option>${runs.map((g) => "<option>" + gen + " " + g.id + "</option>").join("")}</select>
  <select id="left" aria-label="A">${options(choices.indexOf("cw2"))}</select><select id="right" aria-label="B">${options(choices.indexOf("cw3"))}</select>${btn("compare", "Run comparison", "primary")}</div><div id="results" class="pair"></div></section>`,
   );
@@ -121,13 +121,19 @@ export async function archive() {
       notice("Comparison inputs unavailable.");
     }
   });
+  if (choices.includes(q.get("left")) && choices.includes(q.get("right"))) {
+    $("#left").value = q.get("left");
+    $("#right").value = q.get("right");
+    $("#compare").click();
+    $("#compare-models").scrollIntoView();
+  }
 }
 export async function replay(id) {
-  let model, events, end, g;
+  let model, events, end, g, head;
   if (id) {
-    g = await get("/api/runs/" + id);
+    g = await get("/api/runs/" + id + "?resume=1");
     model = await load(g.model, g.sha);
-    await checked(g, model);
+    head = await checked(g, model, true);
     events = g.events;
     end = g.step;
   } else {
@@ -163,7 +169,7 @@ export async function replay(id) {
  ${timeline}<p id="delta"></p><p>Both colonies start with the same pixel. Every later cut stays in the same place and happens at the same time. Turn on the difference map to see where B has more energy (orange) or less (white). Gray means only the signal or resting state changed.</p>
  ${link(id ? "/generations/" + id : "/?local", "Back to experiment")}`,
   );
-  const full = await compute(model, events, end);
+  const full = head || (await compute(model, events, end));
   $("#which").value = seq;
   $("#timeline").max = end;
   function pause() {
@@ -174,6 +180,7 @@ export async function replay(id) {
   async function draw(step) {
     at = Math.max(0, Math.min(end, step));
     const n = ++rev;
+    if (at > 1000) set("pos", "Replaying to step " + fmt(at) + "…");
     const [l, r] = await Promise.all([
       compute(model, events, at),
       compute(model, events, at, seq),
@@ -433,8 +440,8 @@ export async function verify() {
  <div class="controls">${btn("import", "Open run file")}<input hidden type="file" id="file" accept=".json">${btn("local", "Check this site’s model", "text")}</div><div id="evidence" role="status"></div>`,
   );
   const panel = $("#evidence");
-  async function show(g) {
-    const m = await load(g?.model || "cw3"),
+  async function show(g, focus = Number(q.get("event"))) {
+    const m = await load(g?.model || q.get("model") || "cw3"),
       sha = await hash(JSON.stringify(m)),
       seed = new Colony(m);
     const data = g || {
@@ -459,6 +466,29 @@ export async function verify() {
         "Operator checked against ord. Recheck the original bytes with the CLI."
       : "This model comes from the website. There is no verified Bitcoin mainnet inscription for it yet.";
     panel.innerHTML = `<section class="split"><div><div class="label">01 / Source</div><h2>${m.version.toUpperCase()} · ${net}</h2><p>Weights and initialization · ${JSON.stringify(m).length} B · ${link("/" + m.version + ".json", "JSON")} · ${link("/engine.js", m.rule)}</p>${tag(sha)}<p>Initial state · ${fmt(seed.s.length)} B</p>${tag(await hash(seed.s))}</div><div><div class="label">02 / Bitcoin</div><p>${bitcoin}</p>${link("/models.json", "Training manifest")}</div></section>`;
+    if (inscription) {
+      panel.insertAdjacentHTML(
+        "beforeend",
+        '<div class="controls">' +
+          btn("confirm-payload", "Check inscription file") +
+          '<input hidden type="file" id="inscribed-file"><output id="file-check">Download the Bitcoin content above, then compare its bytes here.</output></div>',
+      );
+      on("confirm-payload", () => $("#inscribed-file").click());
+      $("#inscribed-file").onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const ok =
+          file.size === inscription.bytes &&
+          (await hash(new Uint8Array(await file.arrayBuffer()))) ===
+            inscription.sha;
+        set(
+          "file-check",
+          ok
+            ? "Exact match with the registered inscription payload."
+            : "Different bytes. Do not rely on this file.",
+        );
+      };
+    }
     if (!g) {
       panel.insertAdjacentHTML(
         "beforeend",
@@ -511,6 +541,61 @@ export async function verify() {
             "</div>",
         )
         .join("") || "No cuts recorded.";
+    if (
+      Number.isSafeInteger(focus) &&
+      focus > 0 &&
+      g.events[focus - 1]?.seq === focus
+    ) {
+      const e = g.events[focus - 1];
+      const row = all("#events .entry")[focus - 1];
+      row.classList.add("selected-event");
+      row.scrollIntoView({ block: "nearest" });
+      $("#checkpoint").value = e.step;
+      $("#events").insertAdjacentHTML(
+        "afterend",
+        `<div class="controls">${btn("repair-proof", "Check repair of cut #" + focus)}<output id="repair-status" role="status">Recompute the damage and recovery from the first cell.</output></div>`,
+      );
+      on("repair-proof", async () => {
+        $("#repair-proof").disabled = true;
+        set(
+          "repair-status",
+          "Growing from the original seed and replaying every cut…",
+        );
+        try {
+          if (sha !== g.sha) throw Error("weights");
+          const result = await checked(g, m),
+            hit = result.hits.find((h) => h.seq === focus);
+          const recovery = !hit
+            ? "No living cells were removed."
+            : hit.end === -1
+              ? "Another cut interrupted recovery."
+              : hit.end === null
+                ? "No completed recovery by this step."
+                : "At least 90% of the erased sites were occupied for three consecutive steps. Recovery completed at step " +
+                  fmt(hit.end) +
+                  " (" +
+                  fmt(hit.end - hit.step) +
+                  " steps).";
+          set(
+            "repair-status",
+            "Replay matched · " +
+              fmt(e.removed) +
+              " cells erased at step " +
+              fmt(e.step) +
+              ". " +
+              recovery +
+              " Recovery is computed locally, without a separate transaction.",
+          );
+        } catch {
+          set(
+            "repair-status",
+            "Unable to reproduce this record. Check the weights, cuts and state.",
+          );
+        } finally {
+          $("#repair-proof").disabled = false;
+        }
+      });
+    }
     on("inspect", async () => {
       const n = Number($("#checkpoint").value);
       if (!Number.isSafeInteger(n) || n < 0 || n > g.step)
@@ -567,11 +652,15 @@ export async function verify() {
       "Record unavailable or malformed. Check the generation, transaction or file.");
   async function find(v) {
     try {
-      const id = /^[0-9]+$/.test(v)
-        ? Number(v)
-        : (await get("/api/find?tx=" + encodeURIComponent(v))).id;
-      await show(await get("/api/runs/" + id));
-      history.replaceState(null, "", site("/verify?id=" + id));
+      const ref = /^[0-9]+$/.test(v)
+        ? { id: Number(v), seq: Number(q.get("event")) }
+        : await get("/api/find?tx=" + encodeURIComponent(v));
+      await show(await get("/api/runs/" + ref.id), ref.seq);
+      history.replaceState(
+        null,
+        "",
+        site("/verify?id=" + ref.id + (ref.seq ? "&event=" + ref.seq : "")),
+      );
     } catch {
       fail();
     }
@@ -594,6 +683,7 @@ export async function verify() {
       fail();
     }
   };
+  if (q.has("model")) return show();
   if (!isStatic && q.has("id")) return find(q.get("id"));
   const runs = await get("/api/runs").catch(() => []);
   return runs.length ? find(String(runs[0].id)) : show();

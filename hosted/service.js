@@ -7,8 +7,10 @@ import {
   validate,
 } from "./runtime/engine.js";
 import current from "./runtime/cw3.json" with { type: "json" };
-import archived from "./runtime/cw4.json" with { type: "json" };
+import fs from "node:fs";
+import manifest from "./runtime/models.json" with { type: "json" };
 import { init } from "./schema.js";
+import { activate, operate, lookup, release, finishRequest } from "./chain.js";
 import postgres from "postgres";
 import {
   COMMUNITY_TICK,
@@ -17,10 +19,19 @@ import {
   stepAt,
 } from "./runtime/clock.js";
 const currentSha = await hash(JSON.stringify(current));
-const registry = new Map([
-  [currentSha, current],
-  [await hash(JSON.stringify(archived)), archived],
-]);
+const registry = new Map();
+for (const item of manifest.models) {
+  if (!/^cw[1-9]\d*$/.test(item.id)) throw Error("Unexpected model name");
+  const weights = JSON.parse(
+    fs.readFileSync(new URL("./runtime/" + item.id + ".json", import.meta.url)),
+  );
+  if (
+    (await hash(JSON.stringify(weights))) !== item.sha ||
+    weights.version !== item.id
+  )
+    throw Error("Model checksum mismatch");
+  registry.set(item.sha, weights);
+}
 const db = postgres(process.env.POSTGRES_URL, {
   prepare: false,
   max: 3,
@@ -56,13 +67,29 @@ function snapshot(a, r) {
     bytes: encode(r.s),
   };
 }
-export async function processRun({ route, id, resume, from, cut, client }) {
+export async function processRun({
+  route,
+  id,
+  resume,
+  from,
+  cut,
+  client,
+  selection,
+  signature,
+  request,
+}) {
   ready ??= init(db, currentSha).catch((e) => {
     ready = null;
     throw e;
   });
   await ready;
-  return db.begin(async (tx) => {
+  const plan = release();
+  const next = plan && manifest.models.find((m) => m.id === plan.model);
+  if (plan && !next) throw Error("Unknown release");
+  if (["receipt", "find"].includes(route))
+    return lookup(db, route, signature, request);
+  if (plan && cut) return issue(403, "Signed Solana transaction required");
+  const result = await db.begin(async (tx) => {
     await tx`set local lock_timeout='5000ms'`;
     const [row] = id
       ? await tx`select * from cellwork.runs where id=${id} for update`
@@ -85,6 +112,25 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       const snap = JSON.parse(row.checkpoint);
       a.restore(snap, Buffer.from(snap.bytes, "base64"));
     }
+    if (row.summary?.network === "mainnet-beta")
+      return operate({
+        tx,
+        row,
+        plan,
+        next,
+        route,
+        selection,
+        client,
+        now,
+        a,
+        model,
+        events,
+        resume,
+        from,
+        snapshot,
+      });
+    if (route === "quote" || route === "send")
+      return issue(409, "No Solana generation is active");
     const t0 = a.c.step;
     // Freeze the former clock up to the last old-rate step. Store the
     // boundary atomically alongside the checkpoint, including on a cold start.
@@ -142,7 +188,9 @@ export async function processRun({ route, id, resume, from, cut, client }) {
     }
     // A change of model seals a living trial, never reporting a false extinction.
     // The latest-row lock covers both the final checkpoint and the next seed.
-    const replacing = route === "runs" && !id && sha !== currentSha && synced;
+    const switching = route === "runs" && !id && plan && synced;
+    const replacing =
+      switching || (route === "runs" && !id && sha !== currentSha && synced);
     const stop = row.stop !== null || replacing || !r.live ? r.step : null;
     const meta = {
       id: row.id,
@@ -177,6 +225,10 @@ export async function processRun({ route, id, resume, from, cut, client }) {
       const old =
         await tx`select summary from cellwork.runs where id<${row.id} order by id desc`;
       const list = [meta, ...old.map((r) => r.summary)];
+      if (switching) {
+        const fresh = await activate(tx, row.id, plan, next.sha, next.id);
+        return { data: [fresh, ...list] };
+      }
       if (
         replacing ||
         (stop !== null && now >= started + elapsed(config, stop) + 60000)
@@ -212,4 +264,5 @@ export async function processRun({ route, id, resume, from, cut, client }) {
     if (previous && (resume || from < events.length)) update.before = previous;
     return { data: update };
   });
+  return finishRequest(result);
 }

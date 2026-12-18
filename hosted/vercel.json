@@ -5,9 +5,11 @@
       "destination": "/api/colony?route=run&number=:id"
     },
     {
-      "source": "/api/:action(runs|stroke|health|identity)",
+      "source": "/api/:action(runs|stroke|health|identity|quote|send|find|receipt)",
       "destination": "/api/colony?route=:action"
     }
   ],
-  "functions": { "api/colony.js": { "maxDuration": 45 } }
+  "functions": {
+    "api/colony.js": { "maxDuration": 45, "includeFiles": "runtime/**" }
+  }
 }

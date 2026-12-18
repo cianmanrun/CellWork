@@ -1,0 +1,219 @@
+import { verifyAnchor } from "./anchor.js";
+import { sync, quote, rpc } from "./rpc.js";
+import {
+  prepareSponsored,
+  broadcast,
+  sponsorIdentity,
+  checkSelection,
+} from "./sponsorship.js";
+import { hash, digest, indices, validate } from "./runtime/engine.js";
+import { decode, pub } from "./runtime/wire.js";
+import { randomUUID } from "node:crypto";
+const issue = (status, error) => ({ status, data: { error } });
+const denied = () => issue(409, "Sponsorship unavailable");
+export function release() {
+  const raw = process.env.CELLWORK_CHAIN;
+  if (!raw) return null;
+  const { generation, origin, program, state, init, sponsor, model } =
+    JSON.parse(raw);
+  if (
+    !Number.isSafeInteger(generation) ||
+    generation < 1 ||
+    !Number.isSafeInteger(origin) ||
+    origin <= 0 ||
+    decode(init).length !== 64 ||
+    !/^https:\/\//.test(process.env.SOLANA_RPC || "")
+  )
+    throw Error("configuration");
+  [state, program, sponsor].forEach(pub);
+  if (new Set([program, state, sponsor]).size !== 3)
+    throw Error("configuration");
+  return { generation, origin, program, state, init, sponsor, model };
+}
+export async function activate(tx, previous, plan, sha, model) {
+  const { generation: id, ...p } = plan;
+  if (
+    id !== previous + 1 ||
+    sponsorIdentity(process.env.CELLWORK_FEE_KEY).address !== p.sponsor
+  )
+    throw Error("generation or sponsor");
+  const g = {
+    id,
+    sha,
+    model,
+    network: "mainnet-beta",
+    config: { ...p, open: 48, tick: 400, instance: id },
+    step: 0,
+    live: 1,
+    count: 0,
+    damage: 0,
+    recovered: 0,
+    stop: null,
+    reason: null,
+    synced: false,
+  };
+  await verifyAnchor(g);
+  await sync(g, []);
+  const time = await rpc("getBlockTime", p.origin);
+  if (!Number.isSafeInteger(time) || time <= 0) throw Error("clock");
+  g.started = time * 1000;
+  await tx`insert into cellwork.runs(id,sha,started,summary) values(${id},${sha},${g.started},${tx.json(g)})`;
+  return g;
+}
+export async function lookup(db, route, signature, request) {
+  if (route === "find") {
+    if (typeof signature !== "string" || signature.length > 128)
+      return issue(400, "Invalid reference");
+    const [hit] =
+      await db`select generation as id,seq from cellwork.events where payload::jsonb->>'tx'=${signature} or payload::jsonb->>'id'=${signature} order by seq limit 1`;
+    return hit ? { data: hit } : issue(404, "Record not found");
+  }
+  if (!release()) return issue(409, "No Solana generation is active");
+  if (request) {
+    if (typeof request !== "string" || decode(request).length !== 64)
+      return issue(400, "Invalid reference");
+    const [found] =
+      await db`select sig from cellwork.sponsored where request=${request}`;
+    signature = found?.sig;
+  }
+  if (
+    (!request || signature) &&
+    (!signature || decode(signature).length !== 64)
+  )
+    return issue(400, "Invalid signature");
+  const height = await rpc("getBlockHeight", { commitment: "finalized" });
+  const value = signature
+    ? (
+        await rpc("getSignatureStatuses", [signature], {
+          searchTransactionHistory: true,
+        })
+      ).value[0]
+    : null;
+  return {
+    data: {
+      height,
+      sig: signature,
+      status: value?.err ? "failed" : value?.confirmationStatus || "unknown",
+    },
+  };
+}
+async function reserve(tx, g, r, p, client, now) {
+  const limit = Number(process.env.CELLWORK_SPONSOR_LIMIT);
+  if (!Number.isSafeInteger(limit) || limit < 10000) return denied();
+  const [used] = await tx`select coalesce(sum(amount),0) as spend,
+ count(*) filter(where (actor=${p.actor} or client=${client}) and created>${now - 10000}) as recent,
+ count(*) filter(where generation=${g.id} and seq=${p.seq} and created>${now - 100000}) as inflight
+ from cellwork.sponsored`;
+  if (
+    Number(used.spend) + 10000 > limit ||
+    Number(used.recent) ||
+    Number(used.inflight)
+  )
+    return denied();
+  const ticket = await prepareSponsored(g, r, p, process.env.CELLWORK_FEE_KEY);
+  await tx`insert into cellwork.sponsored values (${ticket.request},${ticket.sig},${ticket.fee},${p.actor},${client},${now},${g.id},${p.seq})`;
+  return { ticket };
+}
+// The receipt mapping is durable before a signed wire transaction leaves this process.
+export async function finishRequest(result) {
+  return result.ticket ? { data: await broadcast(result.ticket) } : result;
+}
+export async function operate({
+  tx,
+  row,
+  plan,
+  next,
+  route,
+  selection,
+  client,
+  now,
+  a,
+  model,
+  events,
+  resume,
+  from,
+  snapshot,
+}) {
+  const g = row.summary;
+  if (route === "stroke")
+    return issue(403, "Signed Solana transaction required");
+  const write = ["quote", "send"].includes(route);
+  if (a.cursor !== events.length || a.c.step !== g.step)
+    throw Error("invalid checkpoint");
+  let r = a.advance(events, g.step),
+    previous = row.previous;
+  if (g.stop === null) {
+    if (
+      !plan ||
+      plan.generation !== g.id ||
+      Object.entries(plan).some(
+        ([k, v]) => k !== "generation" && v !== g.config[k],
+      )
+    )
+      throw Error("release mismatch");
+    if (now - (g.last || 0) > 800 || write) {
+      const { added, step } = await sync(g, events);
+      if (step < g.step || added[0]?.step <= g.step) throw Error("late");
+      validate(events.concat(added), step);
+      const target = Math.min(step, g.step + 2800);
+      for (const event of added) {
+        if (event.step > target) break;
+        r = a.advance(events, event.step);
+        if (!r.live) break;
+        event.removed = indices(event).filter((i) => r.s[i]).length;
+        if (event.removed) previous = Buffer.from(r.s).toString("base64");
+        events.push(event);
+        await tx`insert into cellwork.events values (${g.id},${event.seq},${randomUUID()},${JSON.stringify(event)})`;
+      }
+      r = a.advance(events, target);
+      Object.assign(g, {
+        step: r.step,
+        live: r.live,
+        damage: r.hits.length,
+        count: events.length,
+        recovered: r.recovered,
+        last: now,
+        synced: !r.live || r.step === step,
+        stop: r.live ? null : r.step,
+        reason: r.live ? null : "extinct",
+      });
+      const raw = JSON.stringify(snapshot(a, r));
+      await tx`update cellwork.runs set checkpoint=${raw},stamp=${await hash(raw)},previous=${previous},summary=${tx.json(g)},stop=${g.stop} where id=${g.id}`;
+    }
+  }
+  if (write) {
+    try {
+      checkSelection(g, r, selection);
+      if (route === "quote") {
+        const data = await quote(g, selection);
+        if (data.fee !== 10000) return denied();
+        return { data };
+      }
+      return await reserve(tx, g, r, selection, client, now);
+    } catch {
+      return denied();
+    }
+  }
+  if (route === "health") return { data: g };
+  if (route === "runs") {
+    const list = [
+      g,
+      ...(
+        await tx`select summary from cellwork.runs where id<${g.id} order by id desc`
+      ).map((o) => o.summary),
+    ];
+    if (g.stop !== null && plan?.generation === g.id + 1)
+      list.unshift(await activate(tx, g.id, plan, next.sha, next.id));
+    return { data: list };
+  }
+  const data = {
+    ...g,
+    format: "cellwork/1",
+    digest: await digest(model, events, r.step, r.s),
+    stateHash: await hash(r.s),
+    events: events.slice(from),
+  };
+  if (resume) data.snapshot = snapshot(a, r);
+  if (previous && (resume || from < events.length)) data.before = previous;
+  return { data };
+}

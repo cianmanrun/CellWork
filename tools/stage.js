@@ -8,12 +8,26 @@ for (const name of [
   "api/colony.js",
   "service.js",
   "schema.js",
+  "chain.js",
+  "../public/wire.js",
+  "../public/models.json",
+  "../public/inscriptions.json",
   "../public/engine.js",
   "../public/clock.js",
-  "../public/cw3.json",
-  "../public/cw4.json",
+  ...JSON.parse(fs.readFileSync("public/models.json")).models.map(({ id }) => {
+    if (!/^cw[1-9]\d*$/.test(id)) throw Error("Invalid release name");
+    return "../public/" + id + ".json";
+  }),
 ]) {
   const dest = path.join(root, name.replace("../public/", "runtime/"));
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.copyFileSync("hosted/" + name, dest);
+}
+
+for (const file of ["rpc.js", "anchor.js", "sponsorship.js"]) {
+  const src = fs
+    .readFileSync(file, "utf8")
+    .replaceAll('"./public/', '"./runtime/')
+    .replaceAll('"public/', '"runtime/');
+  fs.writeFileSync(path.join(root, file), src);
 }

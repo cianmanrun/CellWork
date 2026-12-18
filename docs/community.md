@@ -1,6 +1,6 @@
 # The shared colony
 
-The off-chain experiment at https://cianmanrun.github.io/CellWork/ uses https://cellwork-colony.vercel.app/api/health and a dedicated Postgres database. The browser and server run the same checked-in engine. Bitcoin and Solana remain independent deployment tracks. No wallet, key or payment is involved in a community cut.
+The off-chain experiment at https://cianmanrun.github.io/CellWork/ uses https://cellwork-colony.vercel.app/api/health and a dedicated Postgres database. The browser and server run the same checked-in engine. The [sponsored release procedure](sponsored-release.md) enables a separate Solana generation only after Bitcoin verification. No wallet, key or payment is involved in a community cut.
 
 ## What grows
 

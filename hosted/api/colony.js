@@ -12,26 +12,36 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(204).end();
   const { route, number, from = "0", resume } = req.query;
   if (route === "identity")
-    return res
-      .status(200)
-      .json({
-        ca: process.env.PUBLIC_CA || null,
-        x: process.env.PUBLIC_X || null,
-      });
-  if (!["runs", "run", "health", "stroke"].includes(route))
+    return res.status(200).json({
+      ca: process.env.PUBLIC_CA || null,
+      x: process.env.PUBLIC_X || null,
+    });
+  if (
+    ![
+      "runs",
+      "run",
+      "health",
+      "stroke",
+      "quote",
+      "send",
+      "find",
+      "receipt",
+    ].includes(route)
+  )
     return fail(404, "Unknown route");
-  if (req.method !== (route === "stroke" ? "POST" : "GET"))
+  const write = ["stroke", "quote", "send"].includes(route);
+  if (req.method !== (write ? "POST" : "GET"))
     return fail(405, "Invalid method");
   let cut, client;
-  if (route === "stroke") {
+  if (write) {
     if (req.headers.origin !== origin) return fail(403, "Invalid origin");
     if (
       !/^application\/json\b/i.test(req.headers["content-type"] || "") ||
-      Number(req.headers["content-length"]) > 768
+      Number(req.headers["content-length"]) > 1600
     )
       return fail(400, "Invalid request");
     cut = req.body;
-    if (!allowed(cut) || JSON.stringify(cut).length > 768)
+    if (!allowed(cut) || JSON.stringify(cut).length > 1600)
       return fail(400, "Invalid cut");
     const ip =
       req.headers["x-vercel-forwarded-for"] ||
@@ -54,7 +64,10 @@ export default async function handler(req, res) {
       id,
       resume: resume === "1",
       from: Number(from),
-      cut,
+      cut: route === "stroke" ? cut : null,
+      selection: cut,
+      signature: req.query.tx,
+      request: req.query.request,
       client,
     });
     return res.status(out.status || 200).json(out.data);

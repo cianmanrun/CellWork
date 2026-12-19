@@ -175,7 +175,8 @@ export async function openAtlas() {
       .map(([a, b]) => "<div><span>" + a + "</span><b>" + b + "</b></div>")
       .join("");
     $("#at-refs").innerHTML =
-      link("/live?map=" + gen.id + "." + row.seq, "Recovery map") +
+      link("/live?ripple=" + gen.id + "." + row.seq, "Ripple map") +
+        link("/live?map=" + gen.id + "." + row.seq, "Recovery map") +
       link("/live?second=" + gen.id + "." + row.seq, "Second cut") +
       link("/verify?id=" + gen.id + "&event=" + row.seq, "Verify") +
       explorer(row, gen.network);

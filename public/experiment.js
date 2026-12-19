@@ -235,7 +235,7 @@ export async function experiment(shared, id) {
     </section>
     <section class="journal">
       <div class="row"><h2>Did it grow back?</h2><div class="controls">${btn("back", "Back to live") + btn("replay", "Open replay") + btn("download", "Download run data", "text")}</div></div>
-      <p>${rule} If the last cell dies, the colony cannot grow back.${isStatic ? "" : " " + link("/live?atlas=pick", "Explore the cut atlas")}</p>
+      <p>${rule} If the last cell dies, the colony cannot grow back.${isStatic ? "" : " " + link("/live?atlas=pick", "Explore the cut atlas") + " · " + link("/live?ripple=pick", "Ripple map")}</p>
       <div class="history">
         <div><div class="plot">${timeline}</div>
           <div class="row"><small>Living cells over time · Orange lines mark cuts</small><output id="bounds"></output></div>

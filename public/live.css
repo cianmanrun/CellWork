@@ -2,6 +2,7 @@
 @import url("./recovery-map.css");
 @import url("./compare.css");
 @import url("./atlas.css");
+@import url("./ripple.css");
 main:has(#wall):not(:has(.opening)) {
   max-width: 1080px;
   padding-top: 50px;

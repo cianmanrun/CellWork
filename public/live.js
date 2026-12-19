@@ -137,6 +137,10 @@ function player(el, e, hold) {
   };
 }
 export async function live() {
+  if (q.has("ripple") && !isStatic) {
+    const { ripple } = await import("./ripple.js");
+    return ripple();
+  }
   if (q.has("atlas") && !isStatic) {
     const { openAtlas } = await import("./atlas.js");
     return openAtlas();
@@ -155,7 +159,7 @@ export async function live() {
   }
   main(`<section id="wall"><div class="wall-head"><div><h1>Cut replays</h1>
  <p>Watch each cut step by step and see which cells grew back.</p></div>
- <div class="wall-controls">${isStatic ? "" : link("/live?atlas=pick", "Cut atlas") + link("/live?second=pick", "Second cut") + link("/live?map=pick", "Recovery map")}<a id="open-compare" hidden>Compare cuts</a><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
+ <div class="wall-controls">${isStatic ? "" : link("/live?ripple=pick", "Ripple map") + link("/live?atlas=pick", "Cut atlas") + link("/live?second=pick", "Second cut") + link("/live?map=pick", "Recovery map")}<a id="open-compare" hidden>Compare cuts</a><select aria-label="Generation" id="generation"></select><button id="follow">Pause updates</button></div></div>
  <div class="wall-bar"><span id="wall-status" role="status">Reading the journal…</span><span id="wall-page"></span></div>
  <button id="pending" hidden></button><div id="wall-grid"></div>
  <div class="wall-bottom"><span id="wall-total"></span><div id="wall-pages" hidden><button id="wall-prev">Previous</button><button id="wall-next">Next</button></div></div>
